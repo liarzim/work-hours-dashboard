@@ -27,6 +27,15 @@ export function computeMonthSummary(
   const reportedHours = round1(
     records.reduce((s, r) => s + (r.totalHoursDecimal || 0), 0)
   );
+  const actualReportedHours = round1(
+    records.reduce((s, r) => s + (r.actualHoursDecimal ?? r.totalHoursDecimal ?? 0), 0)
+  );
+  const netAfterBreakHours = round1(
+    records.reduce((s, r) => s + (r.netAfterBreakDecimal ?? r.totalHoursDecimal ?? 0), 0)
+  );
+  const totalBreakDeductedHours = round1(
+    records.reduce((s, r) => s + ((r.breakDeductedMinutes ?? 0) / 60), 0)
+  );
 
   const remainingHours = isHourlyNoTarget
     ? 0
@@ -151,6 +160,9 @@ export function computeMonthSummary(
     month,
     targetHours,
     reportedHours,
+    actualReportedHours,
+    netAfterBreakHours,
+    totalBreakDeductedHours,
     remainingHours,
     remainingWorkdays,
     forecastHoursPerDay,

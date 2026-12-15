@@ -547,7 +547,23 @@ export default function ReportsScreen({ data, year, month, onYear, onMonth, onEd
 
                         return (
                           <div>
-                            <div>{(r.totalHoursDecimal || 0).toFixed(1)}</div>
+                            <div>{(r.actualHoursDecimal ?? r.totalHoursDecimal ?? 0).toFixed(1)}</div>
+                            {(r.breakDeductedMinutes || 0) > 0 && r.netAfterBreakDecimal !== undefined && (
+                              <div
+                                className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap"
+                                title={r.breakDeductionReason || "קיזוז הפסקה מרכב\"ה"}
+                              >
+                                מרכב&quot;ה: {r.netAfterBreakDecimal.toFixed(1)} (-{r.breakDeductedMinutes} דק׳)
+                              </div>
+                            )}
+                            {(r.breakDeductedMinutes || 0) === 0 && r.breakDeductionReason && r.shifts && r.shifts.length > 1 && (
+                              <div
+                                className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap"
+                                title={r.breakDeductionReason}
+                              >
+                                {r.breakDeductionReason}
+                              </div>
+                            )}
                             {(r.overtimeDecimal || 0) > 0 && (
                               <div className="text-[10px] font-extrabold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap">
                                 <span dir="ltr">+{(r.overtimeDecimal || 0).toFixed(1)}</span> ש"נ

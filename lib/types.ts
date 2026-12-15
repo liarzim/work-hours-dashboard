@@ -18,7 +18,11 @@ export interface DayRecord {
   exit: string; // יציאה HH:mm
   shifts?: ReportShift[]; // מקטעי עבודה מפוצלים באותו יום
   totalHours: string; // סה"כ שעות HH:mm
-  totalHoursDecimal: number; // תרגום שעות לעשרוני
+  totalHoursDecimal: number; // תרגום שעות לעשרוני (לפי בסיס השכר בחוזה)
+  actualHoursDecimal?: number; // שעות שבוצעו בפועל (ללא קיזוז הפסקה)
+  breakDeductedMinutes?: number; // דקות הפסקה שקוזזו (מרכב"ה)
+  netAfterBreakDecimal?: number; // שעות אחרי קיזוז הפסקה (מרכב"ה)
+  breakDeductionReason?: string; // הסבר קצר לקיזוז / פטור
   dailyStandard: number; // תקן יומי (עשרוני)
   overtimeDecimal: number; // שעות נוספות עשרוני
   regularHoursDecimal?: number; // שעות רגילות (עד תקן)
@@ -40,7 +44,10 @@ export interface MonthSummary {
   year: number;
   month: number; // 1-12
   targetHours: number; // יעד שעות
-  reportedHours: number; // דווח בפועל
+  reportedHours: number; // דווח בפועל (לפי בסיס החוזה)
+  actualReportedHours?: number; // סה"כ שעות שבוצעו בפועל (ללא קיזוז)
+  netAfterBreakHours?: number; // סה"כ שעות אחרי קיזוז הפסקה (מרכב"ה)
+  totalBreakDeductedHours?: number; // סה"כ שעות הפסקה שקוזזו
   remainingHours: number; // יתרה להשלמה
   remainingWorkdays: number; // ימי עבודה פוטנציאליים שנותרו
   forecastHoursPerDay: number; // תחזית שעות/יום
@@ -63,6 +70,8 @@ export interface MonthSummary {
 }
 
 export type EmploymentType = "monthly_overtime" | "global" | "hourly" | "custom";
+export type BreakSplitMode = "complement" | "exempt_any" | "always_deduct";
+export type BreakPayBasis = "actual" | "net";
 
 export interface EmploymentTerm {
   id?: string;
@@ -76,6 +85,11 @@ export interface EmploymentTerm {
   dailyStandardThu: number; // e.g. 8.5
   overtimeEligible: boolean;
   hourlyRate?: number | null; // ערך שעה ב-₪ (לשעתיים או לחודשיים עם שעות נוספות)
+  breakDeductionEnabled?: boolean; // החלת כללי קיזוז הפסקה (מרכב"ה / ספקים)
+  breakThresholdHours?: number; // סף שעות לתחילת קיזוז (ברירת מחדל: 6)
+  breakDurationMinutes?: number; // משך הפסקת חובה בדקות (ברירת מחדל: 30)
+  breakSplitMode?: BreakSplitMode; // התנהגות בדיווח מפוצל (ברירת מחדל: complement)
+  breakPayBasis?: BreakPayBasis; // בסיס שעות לתשלום/ש"נ (actual = ללא קיזוז, net = אחרי קיזוז)
   notes?: string;
 }
 

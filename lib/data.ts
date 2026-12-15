@@ -38,7 +38,51 @@ export const DEFAULT_EMPLOYMENT_TERM: EmploymentTerm = {
   notes: "",
 };
 
+const MERKAVA_META_REGEX = /\s*\[MERKAVA:(\{.*?\})\]\s*$/;
+
+function decodeTermBreakMeta(rawNotes?: string | null): {
+  cleanNotes: string;
+  breakDeductionEnabled?: boolean;
+  breakThresholdHours?: number;
+  breakDurationMinutes?: number;
+  breakSplitMode?: EmploymentTerm["breakSplitMode"];
+  breakPayBasis?: EmploymentTerm["breakPayBasis"];
+} {
+  const text = rawNotes || "";
+  const match = text.match(MERKAVA_META_REGEX);
+  if (!match) return { cleanNotes: text };
+  try {
+    const parsed = JSON.parse(match[1]);
+    return {
+      cleanNotes: text.replace(MERKAVA_META_REGEX, "").trim(),
+      breakDeductionEnabled: Boolean(parsed.e),
+      breakThresholdHours: parsed.t != null ? Number(parsed.t) : 6,
+      breakDurationMinutes: parsed.d != null ? Number(parsed.d) : 30,
+      breakSplitMode: parsed.s || "complement",
+      breakPayBasis: parsed.p || "actual",
+    };
+  } catch {
+    return { cleanNotes: text };
+  }
+}
+
+function encodeTermBreakMeta(term: EmploymentTerm): string | null {
+  const baseNotes = (term.notes || "").replace(MERKAVA_META_REGEX, "").trim();
+  if (!term.breakDeductionEnabled) {
+    return baseNotes || null;
+  }
+  const meta = JSON.stringify({
+    e: 1,
+    t: term.breakThresholdHours ?? 6,
+    d: term.breakDurationMinutes ?? 30,
+    s: term.breakSplitMode ?? "complement",
+    p: term.breakPayBasis ?? "actual",
+  });
+  return baseNotes ? `${baseNotes} [MERKAVA:${meta}]` : `[MERKAVA:${meta}]`;
+}
+
 export function mapDbTermToEmploymentTerm(row: any): EmploymentTerm {
+  const meta = decodeTermBreakMeta(row.notes);
   return {
     id: row.id,
     userId: row.user_id,
@@ -51,7 +95,12 @@ export function mapDbTermToEmploymentTerm(row: any): EmploymentTerm {
     dailyStandardThu: Number(row.daily_standard_thu ?? 8.5),
     overtimeEligible: Boolean(row.overtime_eligible ?? true),
     hourlyRate: row.hourly_rate != null ? Number(row.hourly_rate) : null,
-    notes: row.notes || "",
+    breakDeductionEnabled: meta.breakDeductionEnabled ?? false,
+    breakThresholdHours: meta.breakThresholdHours ?? 6,
+    breakDurationMinutes: meta.breakDurationMinutes ?? 30,
+    breakSplitMode: meta.breakSplitMode ?? "complement",
+    breakPayBasis: meta.breakPayBasis ?? "actual",
+    notes: meta.cleanNotes,
   };
 }
 
@@ -963,7 +1012,7 @@ export async function saveEmploymentTerm(term: EmploymentTerm): Promise<Employme
     daily_standard_thu: term.dailyStandardThu ?? 8.5,
     overtime_eligible: term.overtimeEligible,
     hourly_rate: term.hourlyRate != null && !isNaN(Number(term.hourlyRate)) ? Number(term.hourlyRate) : null,
-    notes: term.notes || null,
+    notes: encodeTermBreakMeta(term),
     updated_at: new Date().toISOString(),
   };
 

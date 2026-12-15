@@ -197,6 +197,80 @@ export function calculateDailyStandard(
   return Math.round(rawStandard * scopeRatio * 100) / 100;
 }
 
+export interface BreakDeductionResult {
+  deductMinutes: number;
+  netMinutes: number;
+  splitGapMinutes: number;
+  reason: string;
+}
+
+/**
+ * Compute Merkava / contractor break deduction for a day's shifts.
+ * Single shared helper used by both deriveDayRecord and ReportModal live preview.
+ */
+export function calculateBreakDeduction(
+  shifts: ReportShift[],
+  totalMinutes: number,
+  term?: EmploymentTerm
+): BreakDeductionResult {
+  if (!term?.breakDeductionEnabled || totalMinutes <= 0) {
+    return { deductMinutes: 0, netMinutes: totalMinutes, splitGapMinutes: 0, reason: "" };
+  }
+
+  const thresholdHours = term.breakThresholdHours ?? 6;
+  const breakMins = term.breakDurationMinutes ?? 30;
+  const splitMode = term.breakSplitMode ?? "complement";
+  const workedHours = totalMinutes / 60;
+
+  // Measure gap between consecutive split shifts
+  const validShifts = shifts
+    .filter((s) => s.entry && s.exit)
+    .map((s) => ({ entryMin: hhmmToMinutes(s.entry), exitMin: hhmmToMinutes(s.exit) }))
+    .filter((s) => s.exitMin > s.entryMin)
+    .sort((a, b) => a.entryMin - b.entryMin);
+
+  let splitGapMinutes = 0;
+  if (validShifts.length > 1) {
+    for (let i = 1; i < validShifts.length; i++) {
+      splitGapMinutes += Math.max(0, validShifts[i].entryMin - validShifts[i - 1].exitMin);
+    }
+  }
+
+  if (workedHours < thresholdHours) {
+    return {
+      deductMinutes: 0,
+      netMinutes: totalMinutes,
+      splitGapMinutes,
+      reason: `מתחת לסף ${thresholdHours} ש׳`,
+    };
+  }
+
+  let deductMinutes = 0;
+  let reason = "";
+
+  if (validShifts.length > 1) {
+    if (splitMode === "exempt_any") {
+      deductMinutes = 0;
+      reason = `מפוצל (הפסקה ${splitGapMinutes} דק׳ — פטור)`;
+    } else if (splitMode === "always_deduct") {
+      deductMinutes = breakMins;
+      reason = `קיזוז קבוע (${breakMins} דק׳)`;
+    } else {
+      deductMinutes = Math.max(0, breakMins - splitGapMinutes);
+      reason =
+        deductMinutes === 0
+          ? `מפוצל (הפסקה ${splitGapMinutes} דק׳ — פטור)`
+          : `מפוצל (הפסקה ${splitGapMinutes} דק׳ — משלים ${deductMinutes} דק׳)`;
+    }
+  } else {
+    deductMinutes = breakMins;
+    reason = `קיזוז אוטומטי (${breakMins} דק׳)`;
+  }
+
+  const netMinutes = Math.max(0, totalMinutes - deductMinutes);
+  return { deductMinutes, netMinutes, splitGapMinutes, reason };
+}
+
 export interface RawReport {
   date: string;
   entry: string | null;
@@ -261,8 +335,25 @@ export function deriveDayRecord(
     totalMinutes = (entry && exit) ? Math.max(0, exitMin - entryMin) : 0;
     totalHoursDecimal = Math.round((totalMinutes / 60) * 100) / 100;
   }
-  const totalHours = totalMinutes > 0
-    ? `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`
+  const actualHoursDecimal = Math.round((totalMinutes / 60) * 100) / 100;
+  const effectiveShiftsForBreak: ReportShift[] =
+    shifts.length > 0 ? shifts : entry && exit ? [{ entry, exit }] : [];
+  const breakResult = calculateBreakDeduction(effectiveShiftsForBreak, totalMinutes, term);
+  const netAfterBreakDecimal = Math.round((breakResult.netMinutes / 60) * 100) / 100;
+
+  // Use net-after-break as primary hours only if explicitly configured; default is actual hours worked
+  totalHoursDecimal =
+    term?.breakDeductionEnabled && term.breakPayBasis === "net"
+      ? netAfterBreakDecimal
+      : actualHoursDecimal;
+
+  const displayMinutes =
+    term?.breakDeductionEnabled && term.breakPayBasis === "net"
+      ? breakResult.netMinutes
+      : totalMinutes;
+
+  const totalHours = displayMinutes > 0
+    ? `${String(Math.floor(displayMinutes / 60)).padStart(2, "0")}:${String(displayMinutes % 60).padStart(2, "0")}`
     : "";
   
   const dailyStandard = calculateDailyStandard(cleanDate, raw.classification, term);
@@ -297,6 +388,10 @@ export function deriveDayRecord(
     shifts: shifts.length > 0 ? shifts : undefined,
     totalHours,
     totalHoursDecimal,
+    actualHoursDecimal,
+    breakDeductedMinutes: breakResult.deductMinutes,
+    netAfterBreakDecimal,
+    breakDeductionReason: breakResult.reason,
     dailyStandard,
     overtimeDecimal,
     regularHoursDecimal,

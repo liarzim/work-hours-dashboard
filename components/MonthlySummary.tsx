@@ -60,7 +60,31 @@ export default function MonthlySummary({ summary, onOpenOvertimeModal }: Props) 
       </div>
 
       <Row label="יעד שעות" value={`${summary.targetHours.toFixed(1)} ש'`} />
-      <Row label="דווח בפועל" value={`${summary.reportedHours.toFixed(1)} ש'`} />
+      <Row
+        label={term?.breakDeductionEnabled ? "דווח בפועל (ללא קיזוז)" : "דווח בפועל"}
+        value={`${(summary.actualReportedHours ?? summary.reportedHours).toFixed(1)} ש'`}
+      />
+      {term?.breakDeductionEnabled && (
+        <>
+          <Row
+            label="פחות קיזוז הפסקות (מרכב&quot;ה)"
+            sub="חל מ-6 ש׳ (כולל התחשבות בפיצול)"
+            value={
+              <span className="text-amber-700 font-bold">
+                -{(summary.totalBreakDeductedHours ?? 0).toFixed(1)} ש'
+              </span>
+            }
+          />
+          <Row
+            label="נטו במרכב&quot;ה (אחרי קיזוז)"
+            value={
+              <span className="text-brand-700 font-extrabold">
+                {(summary.netAfterBreakHours ?? summary.reportedHours).toFixed(1)} ש'
+              </span>
+            }
+          />
+        </>
+      )}
       <Row label="יתרה להשלמה" value={`${summary.remainingHours.toFixed(1)} ש'`} />
 
       {/* Overtime Row */}

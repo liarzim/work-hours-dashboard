@@ -63,10 +63,18 @@ export default function KpiCards({ summary, onOpenMissingModal, onOpenOvertimeMo
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Card
-        title="שעות שדווחו"
-        value={`${summary.reportedHours.toFixed(1)} שעות`}
+        title={summary.activeEmploymentTerm?.breakDeductionEnabled ? "שעות שדווחו בפועל" : "שעות שדווחו"}
+        value={`${(summary.actualReportedHours ?? summary.reportedHours).toFixed(1)} שעות`}
         sub={
           <div className="space-y-0.5">
+            {summary.activeEmploymentTerm?.breakDeductionEnabled && (
+              <div className="text-[11px] font-semibold text-brand-700 bg-brand-50 rounded-md px-1.5 py-0.5 inline-block">
+                מרכב&quot;ה (אחרי קיזוז): {(summary.netAfterBreakHours ?? summary.reportedHours).toFixed(1)} ש׳
+                {(summary.totalBreakDeductedHours ?? 0) > 0 && (
+                  <span className="text-amber-700 mr-1">(-{(summary.totalBreakDeductedHours ?? 0).toFixed(1)} הפסקה)</span>
+                )}
+              </div>
+            )}
             <div>
               {summary.targetHours > 0
                 ? `מתוך יעד של ${summary.targetHours.toFixed(1)}`

@@ -32,6 +32,11 @@ export async function POST(req: NextRequest) {
       dailyStandardThu,
       overtimeEligible,
       hourlyRate,
+      breakDeductionEnabled,
+      breakThresholdHours,
+      breakDurationMinutes,
+      breakSplitMode,
+      breakPayBasis,
       notes,
     } = body;
 
@@ -82,6 +87,20 @@ export async function POST(req: NextRequest) {
       dailyStandardThu: Math.round(parsedThu * 100) / 100,
       overtimeEligible: Boolean(overtimeEligible),
       hourlyRate: parsedHourlyRate !== null ? Math.round(parsedHourlyRate * 100) / 100 : null,
+      breakDeductionEnabled: Boolean(breakDeductionEnabled ?? false),
+      breakThresholdHours:
+        breakThresholdHours != null && !isNaN(Number(breakThresholdHours))
+          ? Math.max(0, Math.min(24, Number(breakThresholdHours)))
+          : 6,
+      breakDurationMinutes:
+        breakDurationMinutes != null && !isNaN(Number(breakDurationMinutes))
+          ? Math.max(0, Math.min(180, Number(breakDurationMinutes)))
+          : 30,
+      breakSplitMode:
+        breakSplitMode === "exempt_any" || breakSplitMode === "always_deduct"
+          ? breakSplitMode
+          : "complement",
+      breakPayBasis: breakPayBasis === "net" ? "net" : "actual",
       notes: notes ? String(notes).slice(0, 500) : "",
     };
 

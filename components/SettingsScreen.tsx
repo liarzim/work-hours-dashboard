@@ -182,11 +182,16 @@ export default function SettingsScreen() {
   const [termThu, setTermThu] = useState("8.5");
   const [termOvertime, setTermOvertime] = useState(true);
   const [termHourlyRate, setTermHourlyRate] = useState<string>("");
+  const [termBreakEnabled, setTermBreakEnabled] = useState(false);
+  const [termBreakThreshold, setTermBreakThreshold] = useState("6");
+  const [termBreakMins, setTermBreakMins] = useState("30");
+  const [termBreakSplitMode, setTermBreakSplitMode] = useState<"complement" | "exempt_any" | "always_deduct">("complement");
+  const [termBreakPayBasis, setTermBreakPayBasis] = useState<"actual" | "net">("actual");
   const [termNotes, setTermNotes] = useState("");
   const [termSaving, setTermSaving] = useState(false);
   const [termError, setTermError] = useState<string | null>(null);
 
-  const applyPreset = (preset: "monthly" | "global" | "hourly" | "parent" | "half") => {
+  const applyPreset = (preset: "monthly" | "global" | "hourly" | "parent" | "half" | "merkava") => {
     if (preset === "monthly") {
       setTermName("חודשי עם שעות נוספות");
       setTermType("monthly_overtime");
@@ -195,6 +200,7 @@ export default function SettingsScreen() {
       setTermThu("8.5");
       setTermOvertime(true);
       setTermHourlyRate("");
+      setTermBreakEnabled(false);
     } else if (preset === "global") {
       setTermName("שכר גלובלי (ללא שעות נוספות יומיות)");
       setTermType("global");
@@ -203,6 +209,7 @@ export default function SettingsScreen() {
       setTermThu("8.5");
       setTermOvertime(false);
       setTermHourlyRate("");
+      setTermBreakEnabled(false);
     } else if (preset === "hourly") {
       setTermName("עובד שעתי (שכר לפי ביצוע בפועל)");
       setTermType("hourly");
@@ -211,6 +218,7 @@ export default function SettingsScreen() {
       setTermThu("0");
       setTermOvertime(true);
       setTermHourlyRate("50");
+      setTermBreakEnabled(false);
     } else if (preset === "parent") {
       setTermName("משרת הורה / מקוצרת");
       setTermType("monthly_overtime");
@@ -219,6 +227,7 @@ export default function SettingsScreen() {
       setTermThu("7.5");
       setTermOvertime(true);
       setTermHourlyRate("");
+      setTermBreakEnabled(false);
     } else if (preset === "half") {
       setTermName("חצי משרה (50%)");
       setTermType("monthly_overtime");
@@ -227,6 +236,20 @@ export default function SettingsScreen() {
       setTermThu("4.25");
       setTermOvertime(true);
       setTermHourlyRate("");
+      setTermBreakEnabled(false);
+    } else if (preset === "merkava") {
+      setTermName('נותן שירותים (מרכב"ה)');
+      setTermType("monthly_overtime");
+      setTermJobScope("100");
+      setTermSunWed("9.0");
+      setTermThu("8.5");
+      setTermOvertime(true);
+      setTermHourlyRate("");
+      setTermBreakEnabled(true);
+      setTermBreakThreshold("6");
+      setTermBreakMins("30");
+      setTermBreakSplitMode("complement");
+      setTermBreakPayBasis("actual");
     }
   };
 
@@ -253,6 +276,11 @@ export default function SettingsScreen() {
     setTermThu(String(term.dailyStandardThu));
     setTermOvertime(term.overtimeEligible);
     setTermHourlyRate(term.hourlyRate != null ? String(term.hourlyRate) : "");
+    setTermBreakEnabled(Boolean(term.breakDeductionEnabled));
+    setTermBreakThreshold(String(term.breakThresholdHours ?? 6));
+    setTermBreakMins(String(term.breakDurationMinutes ?? 30));
+    setTermBreakSplitMode(term.breakSplitMode ?? "complement");
+    setTermBreakPayBasis(term.breakPayBasis ?? "actual");
     setTermNotes(term.notes || "");
     setTermError(null);
     setTermModalOpen(true);
@@ -284,6 +312,11 @@ export default function SettingsScreen() {
           dailyStandardThu: parseFloat(termThu) || 8.5,
           overtimeEligible: termOvertime,
           hourlyRate: termHourlyRate.trim() ? parseFloat(termHourlyRate) : null,
+          breakDeductionEnabled: termBreakEnabled,
+          breakThresholdHours: parseFloat(termBreakThreshold) || 6,
+          breakDurationMinutes: parseInt(termBreakMins, 10) || 30,
+          breakSplitMode: termBreakSplitMode,
+          breakPayBasis: termBreakPayBasis,
           notes: termNotes,
         }),
       });
@@ -2207,6 +2240,13 @@ export default function SettingsScreen() {
                   >
                     ½ חצי משרה (50%)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("merkava")}
+                    className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 hover:bg-brand-100 transition"
+                  >
+                    🏛️ נותן שירותים (מרכב&quot;ה)
+                  </button>
                 </div>
               </div>
 
@@ -2301,19 +2341,91 @@ export default function SettingsScreen() {
                     />
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 sm:pt-4">
-                    <input
-                      type="checkbox"
-                      id="termOvertimeEligible"
-                      checked={termOvertime}
-                      onChange={(e) => setTermOvertime(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                    />
-                    <label htmlFor="termOvertimeEligible" className="text-xs font-medium text-slate-700 cursor-pointer">
-                      זכאי לשעות נוספות יומיות
-                    </label>
+                  <div className="space-y-2 pt-2 sm:pt-4">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="termOvertimeEligible"
+                        checked={termOvertime}
+                        onChange={(e) => setTermOvertime(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                      />
+                      <label htmlFor="termOvertimeEligible" className="text-xs font-medium text-slate-700 cursor-pointer">
+                        זכאי לשעות נוספות יומיות
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="termBreakDeductionEnabled"
+                        checked={termBreakEnabled}
+                        onChange={(e) => setTermBreakEnabled(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                      />
+                      <label htmlFor="termBreakDeductionEnabled" className="text-xs font-semibold text-brand-700 cursor-pointer">
+                        החל כללי קיזוז הפסקה (מרכב&quot;ה / ספקים)
+                      </label>
+                    </div>
                   </div>
                 </div>
+
+                {termBreakEnabled && (
+                  <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">🏛️ כללי קיזוז הפסקה (גמיש לכל סוג העסקה)</span>
+                      <span className="text-[11px] font-semibold text-brand-700">תצוגה כפולה פעילה</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">סף שעות לתחילת קיזוז</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={24}
+                          step={0.5}
+                          value={termBreakThreshold}
+                          onChange={(e) => setTermBreakThreshold(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">משך הפסקת חובה (דקות)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={180}
+                          step={5}
+                          value={termBreakMins}
+                          onChange={(e) => setTermBreakMins(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">התנהגות בדיווח מפוצל (מקטעים)</label>
+                      <select
+                        value={termBreakSplitMode}
+                        onChange={(e) => setTermBreakSplitMode(e.target.value as any)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none focus:border-brand-500"
+                      >
+                        <option value="complement">קיזוז משלים (הפסקה ≥ 30 דק׳ פוטרת; 15 דק׳ מקזזות 15 דק׳)</option>
+                        <option value="exempt_any">פטור מקיזוז בכל דיווח מפוצל</option>
+                        <option value="always_deduct">קיזוז מלא תמיד מעל הסף (ללא התחשבות בפיצול)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">בסיס שעות לחישוב שכר / ש&quot;נ (החברה המעסיקה)</label>
+                      <select
+                        value={termBreakPayBasis}
+                        onChange={(e) => setTermBreakPayBasis(e.target.value as any)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none focus:border-brand-500"
+                      >
+                        <option value="actual">שעות שבוצעו בפועל (ללא קיזוז) — תצוגה כפולה מול מרכב&quot;ה</option>
+                        <option value="net">שעות נטו מאושרות במרכב&quot;ה (אחרי קיזוז)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 {/* Hourly Rate (ערך שעה) */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-1.5">
