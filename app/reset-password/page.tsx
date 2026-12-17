@@ -98,9 +98,11 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8" style={{ direction: "rtl" }}>
       <div className="w-full max-w-md space-y-6 rounded-3xl border border-slate-100 bg-white p-8 shadow-xl">
         <div className="text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-100">
-            <ShieldIcon className="h-8 w-8" />
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="ניהול דיווח שעות"
+            className="mx-auto h-14 w-14 rounded-2xl object-cover shadow-lg shadow-brand-100"
+          />
           <h2 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">
             הגדרת סיסמה חדשה
           </h2>

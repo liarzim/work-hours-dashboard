@@ -61,9 +61,11 @@ export default function Header({
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
         {/* Title (right side in RTL) */}
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <ClockIcon className="h-5 w-5" />
-          </span>
+          <img
+            src="/icon-192.png"
+            alt="ניהול דיווח שעות"
+            className="h-10 w-10 rounded-xl object-cover shadow-sm"
+          />
           <div className="leading-tight">
             <h1 className="text-base font-bold text-slate-900">ניהול דיווח שעות</h1>
             <p className="text-[11px] font-medium tracking-wide text-slate-400">
