@@ -10,6 +10,9 @@ export async function middleware(request: NextRequest) {
 
   const isAuthPage = request.nextUrl.pathname.startsWith("/login");
   const isAuthCallback = request.nextUrl.pathname.startsWith("/auth/callback");
+  const isAuthConfirm = request.nextUrl.pathname.startsWith("/auth/confirm");
+  const isForgotPasswordApi = request.nextUrl.pathname.startsWith("/api/auth/forgot-password");
+  const isPublicAuthRoute = isAuthPage || isAuthCallback || isAuthConfirm || isForgotPasswordApi;
   const isApiRequest = request.nextUrl.pathname.startsWith("/api/");
 
   // Bypass middleware logic if Supabase is not configured (mock mode active)
@@ -25,7 +28,7 @@ export async function middleware(request: NextRequest) {
     .some((c) => c.name.startsWith("sb-"));
 
   if (!hasAuthCookies) {
-    if (isAuthPage || isAuthCallback) {
+    if (isPublicAuthRoute) {
       return response;
     }
     if (isApiRequest) {
@@ -81,7 +84,7 @@ export async function middleware(request: NextRequest) {
     user = null;
   }
 
-  if (!user && !isAuthPage && !isAuthCallback) {
+  if (!user && !isPublicAuthRoute) {
     if (isApiRequest) {
       return NextResponse.json(
         { error: "משתמש לא מחובר", code: "UNAUTHORIZED" },

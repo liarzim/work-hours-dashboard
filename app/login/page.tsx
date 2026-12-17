@@ -37,12 +37,23 @@ export default function LoginPage() {
   const supabase = createSupabaseClient();
   
   const [isLogin, setIsLogin] = useState(true);
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [hasPasskey, setHasPasskey] = useState(false);
+
+  // Surface status messages from password reset / auth redirects
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reset") === "success") {
+      setMessage("הסיסמה עודכנה בהצלחה! כעת ניתן להתחבר עם הסיסמה החדשה.");
+    } else if (params.get("error") === "invalid_recovery_link") {
+      setError("קישור איפוס הסיסמה אינו תקף או שפג תוקפו. ניתן לבקש קישור חדש.");
+    }
+  }, []);
 
   // Check if browser/device supports WebAuthn and if user has registered a passkey
   useEffect(() => {
@@ -124,6 +135,39 @@ export default function LoginPage() {
     }
   }
 
+  async function handleForgotPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+
+    if (!email.trim()) {
+      setError("נא להזין כתובת אימייל");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "שגיאה בשליחת בקשת האיפוס");
+      }
+      setMessage(
+        data.message ||
+          "אם קיים חשבון המשויך לכתובת זו, נשלח אליו בדקות הקרובות מייל עם קישור לאיפוס הסיסמה."
+      );
+    } catch (err: any) {
+      setError(err?.message || "שגיאה בשליחת בקשת האיפוס");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handlePasskeyLogin() {
     setLoading(true);
     setError(null);
@@ -186,24 +230,26 @@ export default function LoginPage() {
         </div>
 
         {/* Tab Selector */}
-        <div className="flex rounded-xl bg-slate-100 p-1">
-          <button
-            onClick={() => { setIsLogin(true); setError(null); setMessage(null); }}
-            className={`flex-1 rounded-lg py-2 text-center text-sm font-semibold transition ${
-              isLogin ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            התחברות
-          </button>
-          <button
-            onClick={() => { setIsLogin(false); setError(null); setMessage(null); }}
-            className={`flex-1 rounded-lg py-2 text-center text-sm font-semibold transition ${
-              !isLogin ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            הרשמה
-          </button>
-        </div>
+        {!isForgotPassword && (
+          <div className="flex rounded-xl bg-slate-100 p-1">
+            <button
+              onClick={() => { setIsLogin(true); setError(null); setMessage(null); }}
+              className={`flex-1 rounded-lg py-2 text-center text-sm font-semibold transition ${
+                isLogin ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              התחברות
+            </button>
+            <button
+              onClick={() => { setIsLogin(false); setError(null); setMessage(null); }}
+              className={`flex-1 rounded-lg py-2 text-center text-sm font-semibold transition ${
+                !isLogin ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              הרשמה
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-600">
@@ -217,7 +263,49 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Auth Form */}
+        {/* Auth Form or Forgot Password Form */}
+        {isForgotPassword ? (
+          <form onSubmit={handleForgotPassword} className="mt-6 space-y-4">
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsForgotPassword(false);
+                  setError(null);
+                  setMessage(null);
+                }}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+              >
+                → חזרה להתחברות
+              </button>
+              <h3 className="pt-1 text-lg font-bold text-slate-900">איפוס סיסמה</h3>
+              <p className="text-xs text-slate-500">
+                הזן את כתובת האימייל שלך. אם קיים חשבון המשויך לכתובת זו, נשלח אליו קישור מאובטח וחד-פעמי לאיפוס הסיסמה.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-500">כתובת אימייל</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                placeholder="name@company.com"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 disabled:opacity-60"
+            >
+              {loading ? "שולח בקשה..." : "שלח קישור לאיפוס סיסמה"}
+              <ArrowLeftIcon className="h-4 w-4" />
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handlePasswordAuth} className="mt-6 space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-500">כתובת אימייל</label>
@@ -232,7 +320,22 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-500">סיסמה</label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-500">סיסמה</label>
+              {isLogin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsForgotPassword(true);
+                    setError(null);
+                    setMessage(null);
+                  }}
+                  className="text-xs font-semibold text-brand-600 hover:underline"
+                >
+                  שכחתי סיסמה?
+                </button>
+              )}
+            </div>
             <input
               type="password"
               required
@@ -252,6 +355,7 @@ export default function LoginPage() {
             <ArrowLeftIcon className="h-4 w-4" />
           </button>
         </form>
+        )}
 
         <div className="relative my-6 flex items-center justify-center">
           <div className="absolute w-full border-t border-slate-200"></div>
