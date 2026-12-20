@@ -1,8 +1,16 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { MonthSummary } from "@/lib/types";
 import { AlertTriangleIcon, BriefcaseIcon, ClockIcon, TrendIcon, UmbrellaIcon } from "./Icons";
 import { useMissingReports } from "@/lib/client";
+import {
+  VacationDisplayMode,
+  formatVacationValue,
+  getVacationDisplayMode,
+  getVacationHoursPerDay,
+  saveVacationDisplayMode,
+} from "@/lib/settingsStore";
 
 function Card({
   title,
@@ -30,12 +38,12 @@ function Card({
           : ""
       }`}
     >
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0">
           <p className="text-sm text-slate-500">{title}</p>
-          <p className={`text-2xl font-bold ${valueClass}`}>{value}</p>
+          <p className={`text-2xl font-bold leading-tight ${valueClass}`}>{value}</p>
         </div>
-        <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${iconBg}`}>
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
           {icon}
         </span>
       </div>
@@ -46,83 +54,247 @@ function Card({
 
 interface Props {
   summary: MonthSummary;
+  targetViewMode?: "todate" | "full";
   onOpenMissingModal?: () => void;
   onOpenOvertimeModal?: () => void;
 }
 
-export default function KpiCards({ summary, onOpenMissingModal, onOpenOvertimeModal }: Props) {
+export default function KpiCards({
+  summary,
+  targetViewMode = "todate",
+  onOpenMissingModal,
+  onOpenOvertimeModal,
+}: Props) {
   const { data: missingData, isLoading } = useMissingReports();
   const missingCount = missingData?.count ?? 0;
+
+  const [vacMode, setVacMode] = useState<VacationDisplayMode>("both");
+  const [vacHoursPerDay, setVacHoursPerDay] = useState<number>(9.0);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setVacMode(getVacationDisplayMode());
+      setVacHoursPerDay(getVacationHoursPerDay());
+    };
+    syncPrefs();
+    window.addEventListener("storage", syncPrefs);
+    return () => window.removeEventListener("storage", syncPrefs);
+  }, []);
+
+  const handleVacModeChange = (mode: VacationDisplayMode) => {
+    setVacMode(mode);
+    saveVacationDisplayMode(mode);
+  };
 
   const showEstimation =
     summary.estimatedVacationBalanceYearEnd !== undefined &&
     summary.estimatedVacationBalanceYearEnd !== summary.vacationBalance;
 
-  const otHours = summary.overtimeHoursThisMonth || 0;
+  const isToDate = targetViewMode === "todate";
+  const isHourlyNoTarget =
+    summary.activeEmploymentTerm?.employmentType === "hourly" &&
+    summary.activeEmploymentTerm.dailyStandardSunWed === 0;
+
+  const displayReported = isToDate
+    ? summary.reportedHoursToDate ?? summary.reportedHours
+    : summary.actualReportedHours ?? summary.reportedHours;
+
+  const displayTarget = isToDate
+    ? summary.targetHoursToDate ?? summary.targetHours
+    : summary.targetHours;
+
+  const pct =
+    displayTarget > 0 ? Math.min(100, Math.round((displayReported / displayTarget) * 100)) : 0;
+
+  const balanceToDate = summary.balanceToDate ?? displayReported - displayTarget;
+
+  // Monthly net offset overtime & deficit (surplus/deficit days cancel each other out)
+  const otHours = isHourlyNoTarget
+    ? summary.overtimeHoursThisMonth || 0
+    : isToDate
+      ? summary.monthlyNetOvertimeToDate ?? 0
+      : summary.monthlyNetOvertimeHours ?? 0;
+
+  const deficitHours = isHourlyNoTarget
+    ? 0
+    : isToDate
+      ? summary.deficitHoursToDate ?? 0
+      : summary.deficitHoursThisMonth ?? 0;
+
+  const chipCls = (active: boolean) =>
+    `px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer transition ${
+      active
+        ? "bg-amber-500 text-white border-amber-500"
+        : "bg-slate-50 text-slate-500 border-slate-200 hover:text-slate-800"
+    }`;
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Card
-        title={summary.activeEmploymentTerm?.breakDeductionEnabled ? "שעות שדווחו בפועל" : "שעות שדווחו"}
-        value={`${(summary.actualReportedHours ?? summary.reportedHours).toFixed(1)} שעות`}
+        title={
+          isToDate
+            ? summary.activeEmploymentTerm?.breakDeductionEnabled
+              ? "שעות שדווחו בפועל (עד היום)"
+              : "שעות שדווחו (עד היום)"
+            : summary.activeEmploymentTerm?.breakDeductionEnabled
+              ? "שעות שדווחו בפועל"
+              : "שעות שדווחו"
+        }
+        value={`${displayReported.toFixed(1)} שעות`}
         sub={
-          <div className="space-y-0.5">
+          <div className="space-y-1.5">
             {summary.activeEmploymentTerm?.breakDeductionEnabled && (
               <div className="text-[11px] font-semibold text-brand-700 bg-brand-50 rounded-md px-1.5 py-0.5 inline-block">
                 מרכב&quot;ה (אחרי קיזוז): {(summary.netAfterBreakHours ?? summary.reportedHours).toFixed(1)} ש׳
                 {(summary.totalBreakDeductedHours ?? 0) > 0 && (
-                  <span className="text-amber-700 mr-1">(-{(summary.totalBreakDeductedHours ?? 0).toFixed(1)} הפסקה)</span>
+                  <span className="text-amber-700 mr-1">
+                    (-{(summary.totalBreakDeductedHours ?? 0).toFixed(1)} הפסקה)
+                  </span>
                 )}
               </div>
             )}
-            <div>
-              {summary.targetHours > 0
-                ? `מתוך יעד של ${summary.targetHours.toFixed(1)}`
-                : "עובד שעתי (ללא יעד)"}
+            <div className="tabular-nums text-slate-500 font-medium">
+              {isHourlyNoTarget
+                ? "עובד שעתי (ללא יעד)"
+                : isToDate
+                  ? `מתוך תקן עד היום: ${displayTarget.toFixed(1)} ש׳ (${pct}%)`
+                  : `מתוך יעד של ${displayTarget.toFixed(1)} ש׳ (${pct}%)`}
             </div>
-            {otHours > 0 ? (
-              <div className="text-[11px] font-semibold text-indigo-600">
-                <span>⏱️ {otHours.toFixed(1)} שעות נוספות</span>
-                {summary.activeEmploymentTerm?.hourlyRate ? (
-                  <span className="text-emerald-600 mr-1">
-                    {summary.activeEmploymentTerm.employmentType === "hourly"
-                      ? `(שווי ₪${(summary.overtimeFullPay || 0).toLocaleString()})`
-                      : `(תוספת ₪${(summary.overtimeAdditionPay || 0).toLocaleString()})`}
-                  </span>
-                ) : (
-                  <span className="text-slate-400 font-normal mr-1">• לא הוגדר ערך שעה</span>
-                )}
+            {!isHourlyNoTarget && displayTarget > 0 && (
+              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    isToDate
+                      ? balanceToDate >= 0
+                        ? "bg-emerald-500"
+                        : "bg-amber-500"
+                      : "bg-brand-600"
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
               </div>
-            ) : summary.activeEmploymentTerm?.hourlyRate ? (
-              <div className="text-[11px] font-medium text-slate-500">
-                ערך שעה: ₪{summary.activeEmploymentTerm.hourlyRate}
+            )}
+            <div className="pt-0.5 space-y-0.5 tabular-nums">
+              <div
+                className={`text-[11px] font-semibold flex items-center justify-between ${
+                  otHours > 0 ? "text-indigo-600" : "text-slate-400"
+                }`}
+              >
+                <span>⏱️ שעות נוספות (חודשי)</span>
+                <span>
+                  {otHours.toFixed(1)} ש׳
+                  {otHours > 0 && summary.activeEmploymentTerm?.hourlyRate ? (
+                    <span className="text-emerald-600 mr-1">
+                      {summary.activeEmploymentTerm.employmentType === "hourly"
+                        ? `(₪${(summary.overtimeFullPay || 0).toLocaleString()})`
+                        : `(₪${(summary.overtimeAdditionPay || 0).toLocaleString()})`}
+                    </span>
+                  ) : null}
+                </span>
               </div>
-            ) : null}
+              {!isHourlyNoTarget && (
+                <div
+                  className={`text-[11px] font-semibold flex items-center justify-between ${
+                    deficitHours > 0 ? "text-rose-600" : "text-slate-400"
+                  }`}
+                >
+                  <span>⚠️ חוסר שעות</span>
+                  <span>{deficitHours.toFixed(1)} ש׳</span>
+                </div>
+              )}
+            </div>
           </div>
         }
         icon={<ClockIcon className="h-5 w-5 text-brand-600" />}
         iconBg="bg-brand-50"
-        onClick={otHours > 0 ? onOpenOvertimeModal : undefined}
+        onClick={(summary.overtimeHoursThisMonth || 0) > 0 ? onOpenOvertimeModal : undefined}
       />
       <Card
-        title="שעות שנותרו"
-        value={`${summary.remainingHours.toFixed(1)} שעות`}
-        sub={`כ- ${summary.forecastHoursPerDay.toFixed(1)} ליום`}
+        title={isToDate && !isHourlyNoTarget ? "הפרש עד היום" : "שעות שנותרו"}
+        value={
+          isToDate && !isHourlyNoTarget
+            ? `${balanceToDate > 0 ? "+" : ""}${balanceToDate.toFixed(1)} שעות`
+            : `${summary.remainingHours.toFixed(1)} שעות`
+        }
+        valueClass={
+          isToDate && !isHourlyNoTarget
+            ? balanceToDate > 0
+              ? "text-emerald-600"
+              : balanceToDate < 0
+                ? "text-rose-600"
+                : "text-slate-900"
+            : "text-slate-900"
+        }
+        sub={
+          isToDate && !isHourlyNoTarget
+            ? balanceToDate === 0
+              ? "מאוזן בדיוק מול התקן עד היום"
+              : balanceToDate > 0
+                ? `עודף מצטבר (${summary.workdaysToDate ?? 0} ימי עבודה)`
+                : `חוסר מצטבר (${summary.workdaysToDate ?? 0} ימי עבודה)`
+            : `כ- ${summary.forecastHoursPerDay.toFixed(1)} ליום`
+        }
         icon={<TrendIcon className="h-5 w-5 text-emerald-600" />}
         iconBg="bg-emerald-50"
       />
       <Card
         title="יתרת חופשה לניצול"
-        value={`${summary.vacationBalance.toFixed(1)} ימים`}
+        value={
+          <span className={vacMode === "both" ? "text-lg" : "text-2xl"}>
+            {formatVacationValue(summary.vacationBalance, vacMode, vacHoursPerDay)}
+          </span>
+        }
         valueClass="text-red-600"
         sub={
-          <div className="space-y-1">
-            <p>{`${summary.vacationUsedThisMonth} נוצלו החודש`}</p>
-            {showEstimation && (
-              <p className="font-semibold text-amber-600 mt-1">
-                {`הערכה לסוף השנה (כולל עתידיים): ${summary.estimatedVacationBalanceYearEnd?.toFixed(1)} ימים`}
+          <div className="space-y-0.5 tabular-nums">
+            {summary.annualVacationQuota !== undefined && (
+              <p>
+                מכסה:{" "}
+                <span className="text-slate-600 font-semibold">
+                  {formatVacationValue(summary.annualVacationQuota, vacMode, vacHoursPerDay, true)}
+                </span>
               </p>
             )}
+            <p>
+              נוצלו החודש:{" "}
+              <span className="text-slate-600 font-semibold">
+                {formatVacationValue(summary.vacationUsedThisMonth, vacMode, vacHoursPerDay, true)}
+              </span>
+            </p>
+            {showEstimation && (
+              <p className="font-semibold text-amber-600 pt-0.5">
+                הערכה לסוף השנה:{" "}
+                {formatVacationValue(
+                  summary.estimatedVacationBalanceYearEnd ?? 0,
+                  vacMode,
+                  vacHoursPerDay,
+                  true
+                )}
+              </p>
+            )}
+            <div className="pt-1.5 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => handleVacModeChange("days")}
+                className={chipCls(vacMode === "days")}
+              >
+                ימים
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVacModeChange("hours")}
+                className={chipCls(vacMode === "hours")}
+              >
+                שעות
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVacModeChange("both")}
+                className={chipCls(vacMode === "both")}
+              >
+                גם וגם
+              </button>
+            </div>
           </div>
         }
         icon={<UmbrellaIcon className="h-5 w-5 text-amber-500" />}

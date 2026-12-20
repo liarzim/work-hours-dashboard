@@ -24,6 +24,11 @@ import {
   saveChartPalette,
   DEFAULT_CHART_PALETTE,
   ChartPalette,
+  VacationDisplayMode,
+  getVacationDisplayMode,
+  saveVacationDisplayMode,
+  getVacationHoursPerDay,
+  saveVacationHoursPerDay,
 } from "@/lib/settingsStore";
 import { todayIso } from "@/lib/date";
 
@@ -95,6 +100,23 @@ export default function SettingsScreen() {
   // Chart Palette State
   const [chartPalette, setChartPalette] = useState<ChartPalette>(DEFAULT_CHART_PALETTE);
   const [paletteSavedMsg, setPaletteSavedMsg] = useState<string | null>(null);
+
+  // Vacation Display Mode & Hours-Per-Day State
+  const [vacationDisplayMode, setVacationDisplayMode] = useState<VacationDisplayMode>("both");
+  const [vacationHoursPerDay, setVacationHoursPerDay] = useState<number>(9.0);
+
+  const handleVacationModeChange = (mode: VacationDisplayMode) => {
+    setVacationDisplayMode(mode);
+    saveVacationDisplayMode(mode);
+  };
+
+  const handleVacationHoursPerDayChange = (val: string) => {
+    const parsed = parseFloat(val);
+    if (!isNaN(parsed) && parsed >= 1 && parsed <= 24) {
+      setVacationHoursPerDay(parsed);
+      saveVacationHoursPerDay(parsed);
+    }
+  };
 
   const handleColorChange = (key: keyof ChartPalette, value: string) => {
     const updated = { ...chartPalette, [key]: value };
@@ -369,6 +391,8 @@ export default function SettingsScreen() {
     setHolidaysState(getHolidays());
     setNonWorkingDays(getNonWorkingDays());
     setChartPalette(getChartPalette());
+    setVacationDisplayMode(getVacationDisplayMode());
+    setVacationHoursPerDay(getVacationHoursPerDay());
     const names = getHolidayNames();
     setHolidayNamesState(names);
     if (names.length) {
@@ -1212,7 +1236,53 @@ export default function SettingsScreen() {
               צבירה חודשית מחושבת
             </label>
             <div className="rounded-xl bg-brand-50 px-3 py-2.5 text-sm font-bold text-brand-700">
-              {accrual} ימים/חודש
+              {accrual} ימים/חודש ({(parseFloat(accrual) * vacationHoursPerDay).toFixed(1)} ש׳/חודש)
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-500">
+              שעות תקן ליום חופשה (להמרה בין ימים לשעות)
+            </label>
+            <select
+              value={String(vacationHoursPerDay)}
+              onChange={(e) => handleVacationHoursPerDayChange(e.target.value)}
+              className={inputCls}
+            >
+              <option value="9">9.0 שעות (תקן יומי א׳–ד׳)</option>
+              <option value="8.5">8.5 שעות</option>
+              <option value="8.4">8.4 שעות (42 ש״ש / 5 ימים)</option>
+              <option value="8">8.0 שעות</option>
+            </select>
+            <p className="mt-1 text-[11px] text-slate-400">
+              לדוגמה: 3 ימי חופשה = {(3 * vacationHoursPerDay).toFixed(1)} שעות · מכסה שנתית ={" "}
+              {((parseFloat(quota) || 0) * vacationHoursPerDay).toFixed(1)} שעות
+            </p>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-500">
+              שיטת הצגה בדאשבורד (מכסה, ניצול ויתרה)
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: "days", label: "ימים בלבד" },
+                  { id: "hours", label: "שעות בלבד" },
+                  { id: "both", label: "גם וגם" },
+                ] as { id: VacationDisplayMode; label: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleVacationModeChange(opt.id)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                    vacationDisplayMode === opt.id
+                      ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>

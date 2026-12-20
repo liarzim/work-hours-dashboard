@@ -407,6 +407,7 @@ export async function getMonthData(
 
   const activeMonthTerm = findActiveTermForMonth(terms, year, month);
   const summary = computeMonthSummary(year, month, records, standardDays, [5, 6], activeMonthTerm);
+  summary.annualVacationQuota = annualVacationQuota;
 
   // Year-end estimate calculation
   const elapsedMonthsYearEnd = (year - firstYear) * 12 + (12 - firstMonth) + 1;

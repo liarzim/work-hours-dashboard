@@ -44,7 +44,15 @@ export interface MonthSummary {
   year: number;
   month: number; // 1-12
   targetHours: number; // יעד שעות
+  targetHoursToDate?: number; // תקן שעות מצטבר עד היום
   reportedHours: number; // דווח בפועל (לפי בסיס החוזה)
+  reportedHoursToDate?: number; // שעות שדווחו עד היום
+  workdaysToDate?: number; // ימי עבודה שחלפו עד היום
+  balanceToDate?: number; // הפרש מצטבר עד היום (חיובי = עודף, שלילי = חוסר)
+  deficitHoursThisMonth?: number; // חוסר שעות נקי לחודש מלא (אחרי קיזוז)
+  deficitHoursToDate?: number; // חוסר שעות נקי עד היום (אחרי קיזוז)
+  monthlyNetOvertimeHours?: number; // שעות נוספות נקיות לחודש מלא (אחרי קיזוז)
+  monthlyNetOvertimeToDate?: number; // שעות נוספות נקיות עד היום (אחרי קיזוז)
   actualReportedHours?: number; // סה"כ שעות שבוצעו בפועל (ללא קיזוז)
   netAfterBreakHours?: number; // סה"כ שעות אחרי קיזוז הפסקה (מרכב"ה)
   totalBreakDeductedHours?: number; // סה"כ שעות הפסקה שקוזזו
@@ -56,6 +64,7 @@ export interface MonthSummary {
   sickDaysThisMonth: number;
   reserveDaysThisMonth: number;
   vacationBalance: number; // יתרת חופשה לניצול
+  annualVacationQuota?: number; // מכסת חופשה שנתית (בימים)
   standardWorkDays: number; // תקן ימי עבודה לחודש (מהגדרות)
   estimatedVacationBalanceYearEnd?: number; // הערכה לאחר חופשות עתידיות
   activeEmploymentTerm?: EmploymentTerm; // תנאי העסקה שבתוקף בחודש זה

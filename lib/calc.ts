@@ -48,15 +48,24 @@ export function computeMonthSummary(
 
 
   let remainingWorkdays = 0;
+  let targetHoursToDate = 0;
+  let reportedHoursToDate = 0;
+  let workdaysToDate = 0;
 
   if (year < curY || (year === curY && month < curM)) {
     remainingWorkdays = 0;
+    targetHoursToDate = targetHours;
+    reportedHoursToDate = reportedHours;
+    workdaysToDate = standardWorkDays;
   } else if (year > curY || (year === curY && month > curM)) {
     const totalDays = new Date(year, month, 0).getDate();
     for (let d = 1; d <= totalDays; d++) {
       const dow = new Date(year, month - 1, d, 12, 0, 0).getDay();
       if (!nonWorkingDays.includes(dow)) remainingWorkdays++;
     }
+    targetHoursToDate = 0;
+    reportedHoursToDate = reportedHours;
+    workdaysToDate = 0;
   } else {
     const totalDays = new Date(year, month, 0).getDate();
 
@@ -67,12 +76,40 @@ export function computeMonthSummary(
     const isAfter17 = currentIsraelHour() >= 17;
     const todayStillOpen = !todayCompleted && !isAfter17;
     const startD = todayStillOpen ? curD : curD + 1;
+    const cutoffDay = todayStillOpen ? curD - 1 : curD;
 
     for (let d = startD; d <= totalDays; d++) {
       const dow = new Date(year, month - 1, d, 12, 0, 0).getDay();
       if (!nonWorkingDays.includes(dow)) remainingWorkdays++;
     }
+
+    const cutoffIso = `${year}-${String(month).padStart(2, "0")}-${String(Math.max(0, cutoffDay)).padStart(2, "0")}`;
+    let stdToDateSum = 0;
+    let repToDateSum = 0;
+    let wdToDateCount = 0;
+    if (cutoffDay >= 1) {
+      for (const r of records) {
+        if (r.date <= cutoffIso) {
+          repToDateSum += r.totalHoursDecimal || 0;
+          if ((r.dailyStandard || 0) > 0) {
+            stdToDateSum += r.dailyStandard || 0;
+            wdToDateCount++;
+          }
+        }
+      }
+    }
+    targetHoursToDate = isHourlyNoTarget ? 0 : round1(stdToDateSum);
+    reportedHoursToDate = round1(repToDateSum);
+    workdaysToDate = wdToDateCount;
   }
+
+  const balanceToDate = isHourlyNoTarget ? 0 : round1(reportedHoursToDate - targetHoursToDate);
+  const netFullMonth = isHourlyNoTarget ? 0 : round1(reportedHours - targetHours);
+
+  const monthlyNetOvertimeHours = isHourlyNoTarget ? 0 : round1(Math.max(netFullMonth, 0));
+  const deficitHoursThisMonth = isHourlyNoTarget ? 0 : round1(Math.max(-netFullMonth, 0));
+  const monthlyNetOvertimeToDate = isHourlyNoTarget ? 0 : round1(Math.max(balanceToDate, 0));
+  const deficitHoursToDate = isHourlyNoTarget ? 0 : round1(Math.max(-balanceToDate, 0));
 
   const forecastHoursPerDay =
     remainingWorkdays > 0 ? round1(remainingHours / remainingWorkdays) : 0;
@@ -159,7 +196,15 @@ export function computeMonthSummary(
     year,
     month,
     targetHours,
+    targetHoursToDate,
     reportedHours,
+    reportedHoursToDate,
+    workdaysToDate,
+    balanceToDate,
+    deficitHoursThisMonth,
+    deficitHoursToDate,
+    monthlyNetOvertimeHours,
+    monthlyNetOvertimeToDate,
     actualReportedHours,
     netAfterBreakHours,
     totalBreakDeductedHours,

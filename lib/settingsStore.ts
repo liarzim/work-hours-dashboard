@@ -192,3 +192,54 @@ export function saveChartPalette(palette: ChartPalette): void {
   window.dispatchEvent(new Event("storage"));
 }
 
+export type VacationDisplayMode = "days" | "hours" | "both";
+
+export function getVacationDisplayMode(): VacationDisplayMode {
+  if (typeof window === "undefined") return "both";
+  try {
+    const val = localStorage.getItem("work-hours-vacation-display-mode");
+    if (val === "days" || val === "hours" || val === "both") return val;
+    return "both";
+  } catch {
+    return "both";
+  }
+}
+
+export function saveVacationDisplayMode(mode: VacationDisplayMode): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("work-hours-vacation-display-mode", mode);
+  window.dispatchEvent(new Event("storage"));
+}
+
+export function getVacationHoursPerDay(): number {
+  if (typeof window === "undefined") return 9.0;
+  try {
+    const val = parseFloat(localStorage.getItem("work-hours-vacation-hours-per-day") || "");
+    if (!isNaN(val) && val > 0 && val <= 24) return val;
+    return 9.0;
+  } catch {
+    return 9.0;
+  }
+}
+
+export function saveVacationHoursPerDay(hours: number): void {
+  if (typeof window === "undefined") return;
+  const clamped = Math.max(1, Math.min(24, Math.round(hours * 100) / 100));
+  localStorage.setItem("work-hours-vacation-hours-per-day", String(clamped));
+  window.dispatchEvent(new Event("storage"));
+}
+
+export function formatVacationValue(
+  days: number,
+  mode: VacationDisplayMode,
+  hoursPerDay: number,
+  compact = false
+): string {
+  const safeDays = Number.isFinite(days) ? days : 0;
+  const hrs = Math.round(safeDays * hoursPerDay * 10) / 10;
+  if (mode === "days") return `${safeDays.toFixed(1)} ימים`;
+  if (mode === "hours") return compact ? `${hrs.toFixed(1)} ש׳` : `${hrs.toFixed(1)} שעות`;
+  return `${safeDays.toFixed(1)} ימים (${hrs.toFixed(1)} ש׳)`;
+}
+
+

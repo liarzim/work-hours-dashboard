@@ -26,6 +26,7 @@ interface Props {
 
 export default function Dashboard({ data, loading, year, month, onOpenMissingModal }: Props) {
   const [overtimeModalOpen, setOvertimeModalOpen] = useState(false);
+  const [targetViewMode, setTargetViewMode] = useState<"todate" | "full">("todate");
   if (loading && !data) {
     return (
       <div className="grid animate-pulse gap-4">
@@ -48,8 +49,32 @@ export default function Dashboard({ data, loading, year, month, onOpenMissingMod
   return (
     <div className="space-y-4">
       {data.mode === "mock" ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700">
           <span>מצב הדגמה — הנתונים אינם נשמרים בענן. כדי לשמור, יש להגדיר פרויקט ב-Supabase ולחבר את משתני הסביבה.</span>
+          <div className="inline-flex rounded-lg border border-amber-200 bg-white p-0.5 text-[11px] font-semibold shadow-sm">
+            <button
+              type="button"
+              onClick={() => setTargetViewMode("todate")}
+              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                targetViewMode === "todate"
+                  ? "bg-brand-600 text-white"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              עד היום
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetViewMode("full")}
+              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                targetViewMode === "full"
+                  ? "bg-brand-600 text-white"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              חודש מלא
+            </button>
+          </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-4 py-2 text-xs text-emerald-700">
@@ -65,20 +90,47 @@ export default function Dashboard({ data, loading, year, month, onOpenMissingMod
               </span>
             )}
           </span>
-          {summary.activeEmploymentTerm && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-500 font-normal">תנאי העסקה לחודש זה:</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/90 px-2 py-0.5 font-medium text-emerald-800 border border-emerald-200">
-                {summary.activeEmploymentTerm.name}
-                <span className="text-emerald-600">({summary.activeEmploymentTerm.jobScopePct}%)</span>
-              </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {summary.activeEmploymentTerm && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500 font-normal">תנאי העסקה לחודש זה:</span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/90 px-2 py-0.5 font-medium text-emerald-800 border border-emerald-200">
+                  {summary.activeEmploymentTerm.name}
+                  <span className="text-emerald-600">({summary.activeEmploymentTerm.jobScopePct}%)</span>
+                </span>
+              </div>
+            )}
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold shadow-sm">
+              <button
+                type="button"
+                onClick={() => setTargetViewMode("todate")}
+                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                  targetViewMode === "todate"
+                    ? "bg-brand-600 text-white"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                עד היום
+              </button>
+              <button
+                type="button"
+                onClick={() => setTargetViewMode("full")}
+                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                  targetViewMode === "full"
+                    ? "bg-brand-600 text-white"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                חודש מלא
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
       <KpiCards
         summary={summary}
+        targetViewMode={targetViewMode}
         onOpenMissingModal={onOpenMissingModal}
         onOpenOvertimeModal={() => setOvertimeModalOpen(true)}
       />
@@ -86,6 +138,7 @@ export default function Dashboard({ data, loading, year, month, onOpenMissingMod
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <MonthlySummary
           summary={summary}
+          targetViewMode={targetViewMode}
           onOpenOvertimeModal={() => setOvertimeModalOpen(true)}
         />
         <div className="lg:col-span-2">
