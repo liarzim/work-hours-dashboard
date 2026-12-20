@@ -1039,6 +1039,9 @@ export default function SettingsScreen() {
   const inputCls =
     "ltr-field w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-brand-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 
+  const rtlFieldCls =
+    "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-12">
       {/* Employment Terms & History Card */}
@@ -1306,7 +1309,8 @@ export default function SettingsScreen() {
             <select
               value={String(vacationHoursPerDay)}
               onChange={(e) => handleVacationHoursPerDayChange(e.target.value)}
-              className={inputCls}
+              dir="rtl"
+              className={rtlFieldCls}
             >
               <option value="9">9.0 שעות (תקן יומי א׳–ד׳)</option>
               <option value="8.5">8.5 שעות</option>
@@ -1366,19 +1370,45 @@ export default function SettingsScreen() {
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="sm:col-span-5">
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   נכון לתחילת חודש
                 </label>
-                <input
-                  type="month"
-                  value={adjMonth}
-                  onChange={(e) => setAdjMonth(e.target.value)}
-                  className={inputCls}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    dir="rtl"
+                    value={adjMonth.split("-")[1] || "01"}
+                    onChange={(e) => {
+                      const y = adjMonth.split("-")[0] || String(new Date().getFullYear());
+                      setAdjMonth(`${y}-${e.target.value}`);
+                    }}
+                    className={rtlFieldCls}
+                  >
+                    {HEBREW_MONTHS.map((mName, idx) => (
+                      <option key={mName} value={String(idx + 1).padStart(2, "0")}>
+                        {mName}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    dir="ltr"
+                    value={adjMonth.split("-")[0] || String(new Date().getFullYear())}
+                    onChange={(e) => {
+                      const m = adjMonth.split("-")[1] || "01";
+                      setAdjMonth(`${e.target.value}-${m}`);
+                    }}
+                    className={`${rtlFieldCls} text-center tabular-nums`}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - 6 + i).map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
+              <div className="sm:col-span-3">
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   יחידת הזנה
                 </label>
@@ -1407,29 +1437,31 @@ export default function SettingsScreen() {
                   </button>
                 </div>
               </div>
-              <div>
+              <div className="sm:col-span-4">
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   יתרה ({adjUnit === "hours" ? "בשעות" : "בימים"})
                 </label>
                 <input
                   type="number"
                   step={0.5}
+                  dir="rtl"
                   placeholder={adjUnit === "hours" ? "למשל: 90" : "למשל: 10"}
                   value={adjValue}
                   onChange={(e) => setAdjValue(e.target.value)}
-                  className={inputCls}
+                  className={`${rtlFieldCls} text-right font-bold text-brand-700 tabular-nums`}
                 />
               </div>
-              <div>
+              <div className="sm:col-span-12">
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   סיבת עדכון
                 </label>
                 <input
                   type="text"
+                  dir="rtl"
                   value={adjReason}
                   onChange={(e) => setAdjReason(e.target.value)}
-                  placeholder="יתרת פתיחה / המרה לכסף"
-                  className={inputCls}
+                  placeholder="למשל: יתרת פתיחה / המרת חופשה לכסף"
+                  className={`${rtlFieldCls} text-right`}
                 />
               </div>
             </div>
