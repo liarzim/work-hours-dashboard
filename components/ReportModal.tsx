@@ -500,60 +500,13 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
 
           {/* Working hours block */}
           <div className="rounded-2xl bg-brand-50/60 p-4 border border-brand-100/80">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <p className="text-xs font-bold text-brand-700">שעות עבודה (פורמט 24H)</p>
-                {computedTotalHours.decimal > 0 && (
-                  <span className="rounded-md bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
-                    סה״כ: {computedTotalHours.text} ({computedTotalHours.decimal} שע׳)
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {dailyStandard > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setCompletionOpen((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 text-xs font-semibold transition border rounded-lg px-2 py-1 shadow-xs cursor-pointer ${
-                      completionOpen
-                        ? "bg-rose-600 text-white border-rose-600"
-                        : "bg-white/80 text-rose-600 border-rose-200 hover:bg-rose-50"
-                    }`}
-                  >
-                    <PlusIcon className={`w-3.5 h-3.5 transition-transform ${completionOpen ? "rotate-45" : ""}`} />
-                    <span>{completionOpen ? "סגור השלמה" : "השלמה להיעדרות"}</span>
-                  </button>
-                )}
-                {shifts.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstEntry = shifts[0]?.entry || entry;
-                      const lastExit = shifts[shifts.length - 1]?.exit || exit;
-                      setEntry(firstEntry);
-                      setExit(lastExit);
-                      setShifts([]);
-                    }}
-                    className="text-xs font-semibold text-brand-600 hover:text-brand-800 underline transition"
-                  >
-                    חזרה למשמרת רציפה
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShifts([
-                        { entry: entry || "08:00", exit: exit ? (toMin(exit) > toMin(entry || "08:00") + 240 ? "12:00" : exit) : "12:00", description: "מקטע 1" },
-                        { entry: "12:30", exit: exit || "17:00", description: "מקטע 2" },
-                      ]);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-800 transition bg-white/80 border border-brand-200 rounded-lg px-2 py-1 shadow-xs"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    <span>פיצול למקטעים</span>
-                  </button>
-                )}
-              </div>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-brand-700 whitespace-nowrap">שעות עבודה (פורמט 24H)</p>
+              {computedTotalHours.decimal > 0 && (
+                <span className="shrink-0 whitespace-nowrap rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs tabular-nums">
+                  סה״כ: {computedTotalHours.text} ({computedTotalHours.decimal} שע׳)
+                </span>
+              )}
             </div>
 
             {shifts.length > 0 ? (
@@ -686,6 +639,54 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
                 </span>
               </div>
             )}
+
+            {/* Balanced Action Bar below time inputs */}
+            <div className="mt-3 pt-3 border-t border-brand-100/90 flex flex-wrap items-center gap-2">
+              {shifts.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstEntry = shifts[0]?.entry || entry;
+                    const lastExit = shifts[shifts.length - 1]?.exit || exit;
+                    setEntry(firstEntry);
+                    setExit(lastExit);
+                    setShifts([]);
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-800 transition bg-white/90 border border-brand-200 rounded-xl px-3 py-2 shadow-xs whitespace-nowrap cursor-pointer"
+                >
+                  <span>חזרה למשמרת רציפה</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShifts([
+                      { entry: entry || "08:00", exit: exit ? (toMin(exit) > toMin(entry || "08:00") + 240 ? "12:00" : exit) : "12:00", description: "מקטע 1" },
+                      { entry: "12:30", exit: exit || "17:00", description: "מקטע 2" },
+                    ]);
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-600 hover:bg-white transition bg-white/80 border border-brand-200 rounded-xl px-3 py-2 shadow-xs whitespace-nowrap cursor-pointer"
+                >
+                  <PlusIcon className="w-3.5 h-3.5" />
+                  <span>פיצול למקטעים</span>
+                </button>
+              )}
+
+              {dailyStandard > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCompletionOpen((prev) => !prev)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition border rounded-xl px-3 py-2 shadow-xs whitespace-nowrap cursor-pointer ${
+                    completionOpen
+                      ? "bg-rose-600 text-white border-rose-600 hover:bg-rose-700"
+                      : "bg-white/80 text-rose-600 border-rose-200 hover:bg-rose-50"
+                  }`}
+                >
+                  <PlusIcon className={`w-3.5 h-3.5 transition-transform ${completionOpen ? "rotate-45" : ""}`} />
+                  <span>{completionOpen ? "סגור השלמה" : "השלמה להיעדרות"}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Collapsible generic absence completion card (hidden by default until user clicks "+ השלמה להיעדרות") */}
