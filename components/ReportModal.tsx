@@ -97,10 +97,12 @@ function AbsenceInput({
   label,
   value,
   onChange,
+  step = 0.5,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  step?: number;
 }) {
   return (
     <div className="flex-1">
@@ -109,7 +111,7 @@ function AbsenceInput({
         type="number"
         min={0}
         max={1}
-        step={0.5}
+        step={step}
         inputMode="decimal"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -141,6 +143,25 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
   const [vacation, setVacation] = useState(record?.vacationDays ? String(record.vacationDays) : "");
   const [sick, setSick] = useState(record?.sickDays ? String(record.sickDays) : "");
   const [reserve, setReserve] = useState(record?.reserveDays ? String(record.reserveDays) : "");
+
+  // Daily standard for sick-leave hours conversion & "complete to standard"
+  const dailyStandard = useMemo(() => {
+    if (record?.dailyStandard && record.dailyStandard > 0) return record.dailyStandard;
+    const dow = getDayOfWeekFromIso(date);
+    if (dow === 5 || dow === 6) return 0;
+    return dow === 4 ? 8.5 : 9.0;
+  }, [record?.dailyStandard, date]);
+
+  const [sickHours, setSickHours] = useState<string>(() => {
+    if (record?.sickDays && record.sickDays > 0) {
+      const std = record?.dailyStandard && record.dailyStandard > 0
+        ? record.dailyStandard
+        : (getDayOfWeekFromIso(record.date) === 4 ? 8.5 : 9.0);
+      return String(Math.round(record.sickDays * std * 100) / 100);
+    }
+    return "";
+  });
+  const [sickCompleteToStandard, setSickCompleteToStandard] = useState(false);
   const [notes, setNotes] = useState(record?.notes ?? "");
   const [uniqueNotes, setUniqueNotes] = useState(record?.uniqueNotes ?? "");
   const [orderType, setOrderType] = useState(record?.orderType || "מילואים רגילים");
@@ -240,6 +261,48 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
     }
     return { decimal: 0, text: "0:00" };
   }, [shifts, entry, exit]);
+
+  // Remaining hours needed to complete daily standard
+  const remainingToStandardHours = useMemo(() => {
+    if (dailyStandard <= 0) return 0;
+    return Math.max(0, Math.round((dailyStandard - computedTotalHours.decimal) * 100) / 100);
+  }, [dailyStandard, computedTotalHours.decimal]);
+
+  // Auto-sync sickHours & sickDays when "Complete to standard" checkbox is active
+  useEffect(() => {
+    if (!sickCompleteToStandard || dailyStandard <= 0) return;
+    const hrs = remainingToStandardHours;
+    setSickHours(hrs > 0 ? String(hrs) : "");
+    const days = hrs > 0 ? Math.round((hrs / dailyStandard) * 100) / 100 : 0;
+    setSick(days > 0 ? String(days) : "");
+  }, [sickCompleteToStandard, remainingToStandardHours, dailyStandard]);
+
+  const handleSickHoursChange = (val: string) => {
+    setSickCompleteToStandard(false);
+    setSickHours(val);
+    const parsed = parseFloat(val);
+    if (!val || isNaN(parsed) || parsed <= 0 || dailyStandard <= 0) {
+      setSick("");
+      return;
+    }
+    const days = Math.min(1, Math.round((parsed / dailyStandard) * 100) / 100);
+    setSick(String(days));
+  };
+
+  const handleSickDaysChange = (val: string) => {
+    setSickCompleteToStandard(false);
+    setSick(val);
+    const parsed = parseFloat(val);
+    if (!val || isNaN(parsed) || parsed <= 0 || dailyStandard <= 0) {
+      setSickHours("");
+      return;
+    }
+    const hrs = Math.round(parsed * dailyStandard * 100) / 100;
+    setSickHours(String(hrs));
+  };
+
+  const parsedSickHours = sickHours ? parseFloat(sickHours) || 0 : 0;
+  const parsedSickDays = sick ? parseFloat(sick) || 0 : 0;
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -561,10 +624,100 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
             )}
           </div>
 
+          {/* Partial / complete-to-standard sick leave */}
+          {dailyStandard > 0 && (
+            <div className="rounded-2xl bg-rose-50/60 p-4 border border-rose-100/90 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-bold text-rose-700">שעות מחלה / השלמה לתקן</p>
+                  <span className="rounded-md bg-white border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-600 tabular-nums">
+                    תקן יומי: {dailyStandard.toFixed(1)} ש׳
+                  </span>
+                </div>
+                {parsedSickHours > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSickCompleteToStandard(false);
+                      setSickHours("");
+                      setSick("");
+                    }}
+                    className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 underline cursor-pointer"
+                  >
+                    נקה מחלה
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                    שעות מחלה (הקלדה ידנית)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={dailyStandard}
+                    step={0.25}
+                    inputMode="decimal"
+                    dir="rtl"
+                    placeholder={`למשל: ${remainingToStandardHours > 0 ? remainingToStandardHours : dailyStandard}`}
+                    value={sickHours}
+                    onChange={(e) => handleSickHoursChange(e.target.value)}
+                    className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-bold text-rose-700 text-right outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100 tabular-nums"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 cursor-pointer select-none transition hover:bg-rose-50/70 sm:mt-4">
+                  <input
+                    type="checkbox"
+                    checked={sickCompleteToStandard}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setSickCompleteToStandard(checked);
+                      if (checked && remainingToStandardHours > 0) {
+                        setSickHours(String(remainingToStandardHours));
+                        setSick(
+                          String(Math.min(1, Math.round((remainingToStandardHours / dailyStandard) * 100) / 100))
+                        );
+                      }
+                    }}
+                    className="h-4 w-4 accent-rose-600 rounded cursor-pointer"
+                  />
+                  <div className="leading-tight">
+                    <span className="text-xs font-bold text-slate-800 block">השלמה לתקן יומי</span>
+                    <span className="text-[11px] text-rose-600 tabular-nums">
+                      {remainingToStandardHours > 0
+                        ? `יושלם אוטומטית: ${remainingToStandardHours} ש׳ מחלה`
+                        : "היום כבר מלא — אין חוסר"}
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              {(parsedSickHours > 0 || computedTotalHours.decimal > 0) && parsedSickHours > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-rose-100 px-3 py-2 text-[11px] tabular-nums">
+                  <span className="text-slate-600">
+                    עבודה: <strong className="text-brand-700">{computedTotalHours.decimal.toFixed(2)} ש׳</strong>
+                    {" + "}
+                    מחלה: <strong className="text-rose-700">{parsedSickHours.toFixed(2)} ש׳</strong>
+                    {" = "}
+                    <strong className="text-slate-900">
+                      {(computedTotalHours.decimal + parsedSickHours).toFixed(2)} / {dailyStandard.toFixed(1)} ש׳
+                    </strong>
+                  </span>
+                  <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-bold text-rose-800">
+                    {parsedSickDays.toFixed(2)} יום מחלה
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Full-day absences */}
           <div className="flex gap-4">
             <AbsenceInput label="חופש" value={vacation} onChange={setVacation} />
-            <AbsenceInput label="מחלה" value={sick} onChange={setSick} />
+            <AbsenceInput label="מחלה" value={sick} onChange={handleSickDaysChange} step={0.01} />
             <AbsenceInput label="מילואים" value={reserve} onChange={setReserve} />
           </div>
 
