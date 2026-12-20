@@ -419,10 +419,17 @@ export default function ReportsScreen({ data, year, month, onYear, onMonth, onEd
             </thead>
             <tbody>
               {filtered.map((r) => {
+                const dayStdForAbs =
+                  (r.dailyStandard || 0) > 0
+                    ? r.dailyStandard
+                    : getDayOfWeekFromIso(r.date) === 4
+                      ? 8.5
+                      : 9.0;
+                const fmtAbsHours = (days: number) => (Math.round(days * dayStdForAbs * 10) / 10).toFixed(1);
                 const absences: string[] = [];
-                if (r.vacationDays) absences.push(`חופש ${r.vacationDays}`);
-                if (r.sickDays) absences.push(`מחלה ${r.sickDays}`);
-                if (r.reserveDays) absences.push(`מילואים ${r.reserveDays}`);
+                if (r.vacationDays) absences.push(`חופש ${r.vacationDays} (${fmtAbsHours(r.vacationDays)} ש׳)`);
+                if (r.sickDays) absences.push(`מחלה ${r.sickDays} (${fmtAbsHours(r.sickDays)} ש׳)`);
+                if (r.reserveDays) absences.push(`מילואים ${r.reserveDays} (${fmtAbsHours(r.reserveDays)} ש׳)`);
                 const missingType = missingMap.get(r.date);
                 const isMissing = Boolean(missingType) || Boolean((r.entry && !r.exit) || (!r.entry && r.exit));
                 const isToday = r.date === todayIso;
@@ -567,6 +574,21 @@ export default function ReportsScreen({ data, year, month, onYear, onMonth, onEd
                             {(r.overtimeDecimal || 0) > 0 && (
                               <div className="text-[10px] font-extrabold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap">
                                 <span dir="ltr">+{(r.overtimeDecimal || 0).toFixed(1)}</span> ש"נ
+                              </div>
+                            )}
+                            {(r.sickDays || 0) > 0 && (r.actualHoursDecimal ?? r.totalHoursDecimal ?? 0) > 0 && (
+                              <div className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap tabular-nums">
+                                <span dir="ltr">+{fmtAbsHours(r.sickDays)}</span> ש׳ מחלה
+                              </div>
+                            )}
+                            {(r.vacationDays || 0) > 0 && (r.actualHoursDecimal ?? r.totalHoursDecimal ?? 0) > 0 && (
+                              <div className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap tabular-nums">
+                                <span dir="ltr">+{fmtAbsHours(r.vacationDays)}</span> ש׳ חופש
+                              </div>
+                            )}
+                            {(r.reserveDays || 0) > 0 && (r.actualHoursDecimal ?? r.totalHoursDecimal ?? 0) > 0 && (
+                              <div className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.2 mt-0.5 inline-block whitespace-nowrap tabular-nums">
+                                <span dir="ltr">+{fmtAbsHours(r.reserveDays)}</span> ש׳ מילואים
                               </div>
                             )}
                             {deficitHours >= 0.05 && (

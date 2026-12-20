@@ -144,7 +144,7 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
   const [sick, setSick] = useState(record?.sickDays ? String(record.sickDays) : "");
   const [reserve, setReserve] = useState(record?.reserveDays ? String(record.reserveDays) : "");
 
-  // Daily standard for sick-leave hours conversion & "complete to standard"
+  // Daily standard for absence hours conversion & "complete to standard"
   const dailyStandard = useMemo(() => {
     if (record?.dailyStandard && record.dailyStandard > 0) return record.dailyStandard;
     const dow = getDayOfWeekFromIso(date);
@@ -152,16 +152,40 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
     return dow === 4 ? 8.5 : 9.0;
   }, [record?.dailyStandard, date]);
 
-  const [sickHours, setSickHours] = useState<string>(() => {
-    if (record?.sickDays && record.sickDays > 0) {
-      const std = record?.dailyStandard && record.dailyStandard > 0
-        ? record.dailyStandard
-        : (getDayOfWeekFromIso(record.date) === 4 ? 8.5 : 9.0);
-      return String(Math.round(record.sickDays * std * 100) / 100);
+  type AbsenceCompletionType = "sick" | "vacation" | "reserve";
+
+  const initialCompletion = useMemo<{
+    open: boolean;
+    type: AbsenceCompletionType;
+    hours: string;
+  }>(() => {
+    const std = record?.dailyStandard && record.dailyStandard > 0
+      ? record.dailyStandard
+      : (record?.date && getDayOfWeekFromIso(record.date) === 4 ? 8.5 : 9.0);
+    const hasHours = Boolean(record?.entry || record?.exit || (record?.shifts && record.shifts.length > 0));
+    if (record?.sickDays && record.sickDays > 0 && (hasHours || record.sickDays < 1)) {
+      return { open: true, type: "sick", hours: String(Math.round(record.sickDays * std * 100) / 100) };
     }
-    return "";
-  });
-  const [sickCompleteToStandard, setSickCompleteToStandard] = useState(false);
+    if (record?.vacationDays && record.vacationDays > 0 && (hasHours || record.vacationDays < 1)) {
+      return { open: true, type: "vacation", hours: String(Math.round(record.vacationDays * std * 100) / 100) };
+    }
+    if (record?.reserveDays && record.reserveDays > 0 && (hasHours || record.reserveDays < 1)) {
+      return { open: true, type: "reserve", hours: String(Math.round(record.reserveDays * std * 100) / 100) };
+    }
+    return { open: false, type: "sick", hours: "" };
+  }, [record]);
+
+  const [completionOpen, setCompletionOpen] = useState(initialCompletion.open);
+  const [completionType, setCompletionType] = useState<AbsenceCompletionType>(initialCompletion.type);
+  const [completionHours, setCompletionHours] = useState<string>(initialCompletion.hours);
+  const [completeToStandard, setCompleteToStandard] = useState(false);
+
+  const absenceMeta: Record<AbsenceCompletionType, { label: string; bg: string; border: string; text: string; badge: string; accent: string }> = {
+    sick: { label: "מחלה", bg: "bg-rose-50/60", border: "border-rose-200/90", text: "text-rose-700", badge: "bg-rose-100 text-rose-800", accent: "accent-rose-600" },
+    vacation: { label: "חופש", bg: "bg-amber-50/60", border: "border-amber-200/90", text: "text-amber-700", badge: "bg-amber-100 text-amber-800", accent: "accent-amber-600" },
+    reserve: { label: "מילואים", bg: "bg-indigo-50/60", border: "border-indigo-200/90", text: "text-indigo-700", badge: "bg-indigo-100 text-indigo-800", accent: "accent-indigo-600" },
+  };
+  const activeMeta = absenceMeta[completionType];
   const [notes, setNotes] = useState(record?.notes ?? "");
   const [uniqueNotes, setUniqueNotes] = useState(record?.uniqueNotes ?? "");
   const [orderType, setOrderType] = useState(record?.orderType || "מילואים רגילים");
@@ -262,47 +286,71 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
     return { decimal: 0, text: "0:00" };
   }, [shifts, entry, exit]);
 
+  const applyAbsenceDayValue = (type: AbsenceCompletionType, dayStr: string) => {
+    if (type === "sick") setSick(dayStr);
+    else if (type === "vacation") setVacation(dayStr);
+    else setReserve(dayStr);
+  };
+
   // Remaining hours needed to complete daily standard
   const remainingToStandardHours = useMemo(() => {
     if (dailyStandard <= 0) return 0;
     return Math.max(0, Math.round((dailyStandard - computedTotalHours.decimal) * 100) / 100);
   }, [dailyStandard, computedTotalHours.decimal]);
 
-  // Auto-sync sickHours & sickDays when "Complete to standard" checkbox is active
+  // Auto-sync completionHours & matching absence field when "Complete to standard" checkbox is active
   useEffect(() => {
-    if (!sickCompleteToStandard || dailyStandard <= 0) return;
+    if (!completionOpen || !completeToStandard || dailyStandard <= 0) return;
     const hrs = remainingToStandardHours;
-    setSickHours(hrs > 0 ? String(hrs) : "");
-    const days = hrs > 0 ? Math.round((hrs / dailyStandard) * 100) / 100 : 0;
-    setSick(days > 0 ? String(days) : "");
-  }, [sickCompleteToStandard, remainingToStandardHours, dailyStandard]);
+    setCompletionHours(hrs > 0 ? String(hrs) : "");
+    const days = hrs > 0 ? Math.min(1, Math.round((hrs / dailyStandard) * 100) / 100) : 0;
+    applyAbsenceDayValue(completionType, days > 0 ? String(days) : "");
+  }, [completionOpen, completeToStandard, remainingToStandardHours, dailyStandard, completionType]);
 
-  const handleSickHoursChange = (val: string) => {
-    setSickCompleteToStandard(false);
-    setSickHours(val);
+  const handleCompletionTypeChange = (nextType: AbsenceCompletionType) => {
+    setCompletionType(nextType);
+    // Transfer current hours to the newly selected absence type
+    const parsed = parseFloat(completionHours);
+    if (!isNaN(parsed) && parsed > 0 && dailyStandard > 0) {
+      // Clear previous type's value if it was set by completion
+      applyAbsenceDayValue(completionType, "");
+      const days = Math.min(1, Math.round((parsed / dailyStandard) * 100) / 100);
+      applyAbsenceDayValue(nextType, String(days));
+    }
+  };
+
+  const handleCompletionHoursChange = (val: string) => {
+    setCompleteToStandard(false);
+    setCompletionHours(val);
     const parsed = parseFloat(val);
     if (!val || isNaN(parsed) || parsed <= 0 || dailyStandard <= 0) {
-      setSick("");
+      applyAbsenceDayValue(completionType, "");
       return;
     }
     const days = Math.min(1, Math.round((parsed / dailyStandard) * 100) / 100);
-    setSick(String(days));
+    applyAbsenceDayValue(completionType, String(days));
   };
 
-  const handleSickDaysChange = (val: string) => {
-    setSickCompleteToStandard(false);
-    setSick(val);
-    const parsed = parseFloat(val);
-    if (!val || isNaN(parsed) || parsed <= 0 || dailyStandard <= 0) {
-      setSickHours("");
-      return;
+  const handleAbsenceDaysDirectChange = (type: AbsenceCompletionType, val: string) => {
+    applyAbsenceDayValue(type, val);
+    if (completionType === type) {
+      setCompleteToStandard(false);
+      const parsed = parseFloat(val);
+      if (!val || isNaN(parsed) || parsed <= 0 || dailyStandard <= 0) {
+        setCompletionHours("");
+      } else {
+        setCompletionHours(String(Math.round(parsed * dailyStandard * 100) / 100));
+      }
     }
-    const hrs = Math.round(parsed * dailyStandard * 100) / 100;
-    setSickHours(String(hrs));
   };
 
-  const parsedSickHours = sickHours ? parseFloat(sickHours) || 0 : 0;
-  const parsedSickDays = sick ? parseFloat(sick) || 0 : 0;
+  const parsedCompletionHours = completionHours ? parseFloat(completionHours) || 0 : 0;
+  const parsedCompletionDays =
+    completionType === "sick"
+      ? parseFloat(sick) || 0
+      : completionType === "vacation"
+        ? parseFloat(vacation) || 0
+        : parseFloat(reserve) || 0;
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -461,35 +509,51 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
                   </span>
                 )}
               </div>
-              {shifts.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const firstEntry = shifts[0]?.entry || entry;
-                    const lastExit = shifts[shifts.length - 1]?.exit || exit;
-                    setEntry(firstEntry);
-                    setExit(lastExit);
-                    setShifts([]);
-                  }}
-                  className="text-xs font-semibold text-brand-600 hover:text-brand-800 underline transition"
-                >
-                  חזרה למשמרת רציפה
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShifts([
-                      { entry: entry || "08:00", exit: exit ? (toMin(exit) > toMin(entry || "08:00") + 240 ? "12:00" : exit) : "12:00", description: "מקטע 1" },
-                      { entry: "12:30", exit: exit || "17:00", description: "מקטע 2" },
-                    ]);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-800 transition bg-white/80 border border-brand-200 rounded-lg px-2 py-1 shadow-xs"
-                >
-                  <PlusIcon className="w-3.5 h-3.5" />
-                  <span>פיצול למקטעים</span>
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {dailyStandard > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCompletionOpen((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 text-xs font-semibold transition border rounded-lg px-2 py-1 shadow-xs cursor-pointer ${
+                      completionOpen
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-white/80 text-rose-600 border-rose-200 hover:bg-rose-50"
+                    }`}
+                  >
+                    <PlusIcon className={`w-3.5 h-3.5 transition-transform ${completionOpen ? "rotate-45" : ""}`} />
+                    <span>{completionOpen ? "סגור השלמה" : "השלמה להיעדרות"}</span>
+                  </button>
+                )}
+                {shifts.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstEntry = shifts[0]?.entry || entry;
+                      const lastExit = shifts[shifts.length - 1]?.exit || exit;
+                      setEntry(firstEntry);
+                      setExit(lastExit);
+                      setShifts([]);
+                    }}
+                    className="text-xs font-semibold text-brand-600 hover:text-brand-800 underline transition"
+                  >
+                    חזרה למשמרת רציפה
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShifts([
+                        { entry: entry || "08:00", exit: exit ? (toMin(exit) > toMin(entry || "08:00") + 240 ? "12:00" : exit) : "12:00", description: "מקטע 1" },
+                        { entry: "12:30", exit: exit || "17:00", description: "מקטע 2" },
+                      ]);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-800 transition bg-white/80 border border-brand-200 rounded-lg px-2 py-1 shadow-xs"
+                  >
+                    <PlusIcon className="w-3.5 h-3.5" />
+                    <span>פיצול למקטעים</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {shifts.length > 0 ? (
@@ -624,35 +688,60 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
             )}
           </div>
 
-          {/* Partial / complete-to-standard sick leave */}
-          {dailyStandard > 0 && (
-            <div className="rounded-2xl bg-rose-50/60 p-4 border border-rose-100/90 space-y-3">
+          {/* Collapsible generic absence completion card (hidden by default until user clicks "+ השלמה להיעדרות") */}
+          {dailyStandard > 0 && completionOpen && (
+            <div className={`rounded-2xl ${activeMeta.bg} p-4 border ${activeMeta.border} space-y-3`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <p className="text-xs font-bold text-rose-700">שעות מחלה / השלמה לתקן</p>
-                  <span className="rounded-md bg-white border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-600 tabular-nums">
+                  <p className={`text-xs font-bold ${activeMeta.text}`}>השלמת שעות — {activeMeta.label}</p>
+                  <span className={`rounded-md bg-white border ${activeMeta.border} px-2 py-0.5 text-[10px] font-bold ${activeMeta.text} tabular-nums`}>
                     תקן יומי: {dailyStandard.toFixed(1)} ש׳
                   </span>
                 </div>
-                {parsedSickHours > 0 && (
+                <div className="flex items-center gap-3">
+                  {parsedCompletionHours > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompleteToStandard(false);
+                        setCompletionHours("");
+                        applyAbsenceDayValue(completionType, "");
+                      }}
+                      className={`text-[11px] font-semibold ${activeMeta.text} hover:underline cursor-pointer`}
+                    >
+                      נקה {activeMeta.label}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setSickCompleteToStandard(false);
-                      setSickHours("");
-                      setSick("");
-                    }}
-                    className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 underline cursor-pointer"
+                    onClick={() => setCompletionOpen(false)}
+                    className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
                   >
-                    נקה מחלה
+                    הסתר
                   </button>
-                )}
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-3">
                   <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    שעות מחלה (הקלדה ידנית)
+                    סוג השלמה
+                  </label>
+                  <select
+                    dir="rtl"
+                    value={completionType}
+                    onChange={(e) => handleCompletionTypeChange(e.target.value as AbsenceCompletionType)}
+                    className={`w-full rounded-xl border ${activeMeta.border} bg-white px-2.5 py-2 text-xs font-bold ${activeMeta.text} outline-none`}
+                  >
+                    <option value="sick">מחלה</option>
+                    <option value="vacation">חופש</option>
+                    <option value="reserve">מילואים</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                    שעות {activeMeta.label} (ידני)
                   </label>
                   <input
                     type="number"
@@ -662,52 +751,53 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
                     inputMode="decimal"
                     dir="rtl"
                     placeholder={`למשל: ${remainingToStandardHours > 0 ? remainingToStandardHours : dailyStandard}`}
-                    value={sickHours}
-                    onChange={(e) => handleSickHoursChange(e.target.value)}
-                    className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-bold text-rose-700 text-right outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100 tabular-nums"
+                    value={completionHours}
+                    onChange={(e) => handleCompletionHoursChange(e.target.value)}
+                    className={`w-full rounded-xl border ${activeMeta.border} bg-white px-3 py-2 text-sm font-bold ${activeMeta.text} text-right outline-none tabular-nums`}
                   />
                 </div>
 
-                <label className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 cursor-pointer select-none transition hover:bg-rose-50/70 sm:mt-4">
+                <label className={`sm:col-span-5 flex items-center gap-2.5 rounded-xl border ${activeMeta.border} bg-white px-3 py-2 cursor-pointer select-none transition hover:bg-white/80`}>
                   <input
                     type="checkbox"
-                    checked={sickCompleteToStandard}
+                    checked={completeToStandard}
                     onChange={(e) => {
                       const checked = e.target.checked;
-                      setSickCompleteToStandard(checked);
+                      setCompleteToStandard(checked);
                       if (checked && remainingToStandardHours > 0) {
-                        setSickHours(String(remainingToStandardHours));
-                        setSick(
+                        setCompletionHours(String(remainingToStandardHours));
+                        applyAbsenceDayValue(
+                          completionType,
                           String(Math.min(1, Math.round((remainingToStandardHours / dailyStandard) * 100) / 100))
                         );
                       }
                     }}
-                    className="h-4 w-4 accent-rose-600 rounded cursor-pointer"
+                    className={`h-4 w-4 ${activeMeta.accent} rounded cursor-pointer`}
                   />
                   <div className="leading-tight">
                     <span className="text-xs font-bold text-slate-800 block">השלמה לתקן יומי</span>
-                    <span className="text-[11px] text-rose-600 tabular-nums">
+                    <span className={`text-[11px] ${activeMeta.text} tabular-nums`}>
                       {remainingToStandardHours > 0
-                        ? `יושלם אוטומטית: ${remainingToStandardHours} ש׳ מחלה`
-                        : "היום כבר מלא — אין חוסר"}
+                        ? `יושלם: ${remainingToStandardHours} ש׳ ${activeMeta.label}`
+                        : "היום כבר מלא"}
                     </span>
                   </div>
                 </label>
               </div>
 
-              {(parsedSickHours > 0 || computedTotalHours.decimal > 0) && parsedSickHours > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-rose-100 px-3 py-2 text-[11px] tabular-nums">
+              {parsedCompletionHours > 0 && (
+                <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border ${activeMeta.border} px-3 py-2 text-[11px] tabular-nums`}>
                   <span className="text-slate-600">
                     עבודה: <strong className="text-brand-700">{computedTotalHours.decimal.toFixed(2)} ש׳</strong>
                     {" + "}
-                    מחלה: <strong className="text-rose-700">{parsedSickHours.toFixed(2)} ש׳</strong>
+                    {activeMeta.label}: <strong className={activeMeta.text}>{parsedCompletionHours.toFixed(2)} ש׳</strong>
                     {" = "}
                     <strong className="text-slate-900">
-                      {(computedTotalHours.decimal + parsedSickHours).toFixed(2)} / {dailyStandard.toFixed(1)} ש׳
+                      {(computedTotalHours.decimal + parsedCompletionHours).toFixed(2)} / {dailyStandard.toFixed(1)} ש׳
                     </strong>
                   </span>
-                  <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-bold text-rose-800">
-                    {parsedSickDays.toFixed(2)} יום מחלה
+                  <span className={`rounded-md ${activeMeta.badge} px-1.5 py-0.5 font-bold`}>
+                    {parsedCompletionDays.toFixed(2)} יום {activeMeta.label}
                   </span>
                 </div>
               )}
@@ -716,9 +806,9 @@ export default function ReportModal({ record, defaultDate, onClose, onSave }: Pr
 
           {/* Full-day absences */}
           <div className="flex gap-4">
-            <AbsenceInput label="חופש" value={vacation} onChange={setVacation} />
-            <AbsenceInput label="מחלה" value={sick} onChange={handleSickDaysChange} step={0.01} />
-            <AbsenceInput label="מילואים" value={reserve} onChange={setReserve} />
+            <AbsenceInput label="חופש" value={vacation} onChange={(v) => handleAbsenceDaysDirectChange("vacation", v)} step={0.01} />
+            <AbsenceInput label="מחלה" value={sick} onChange={(v) => handleAbsenceDaysDirectChange("sick", v)} step={0.01} />
+            <AbsenceInput label="מילואים" value={reserve} onChange={(v) => handleAbsenceDaysDirectChange("reserve", v)} step={0.01} />
           </div>
 
           {/* Notes area */}
