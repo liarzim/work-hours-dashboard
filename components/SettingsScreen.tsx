@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useCallback, Fragment } from "react";
 import { useSWRConfig } from "swr";
 import { useSettings, useEmploymentTerms } from "@/lib/client";
-import { HEBREW_MONTHS, HEBREW_DAYS, EmploymentTerm, EmploymentType } from "@/lib/types";
+import { HEBREW_MONTHS, HEBREW_DAYS, EmploymentTerm, EmploymentType, VacationAdjustment } from "@/lib/types";
 import { SaveIcon, ShieldIcon, UmbrellaIcon, FingerprintIcon, UploadIcon, ListIcon, BriefcaseIcon, PencilIcon, TrashIcon, PlusIcon, XIcon, RefreshIcon, CalendarIcon, DownloadIcon, DatabaseIcon, RotateCcwIcon } from "./Icons";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import * as XLSX from "xlsx";
@@ -104,6 +104,53 @@ export default function SettingsScreen() {
   // Vacation Display Mode & Hours-Per-Day State
   const [vacationDisplayMode, setVacationDisplayMode] = useState<VacationDisplayMode>("both");
   const [vacationHoursPerDay, setVacationHoursPerDay] = useState<number>(9.0);
+
+  // Vacation Opening Balance / Cash-Out Checkpoints State
+  const [vacationAdjustments, setVacationAdjustments] = useState<VacationAdjustment[]>([]);
+  const [adjMonth, setAdjMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [adjUnit, setAdjUnit] = useState<"hours" | "days">("hours");
+  const [adjValue, setAdjValue] = useState<string>("");
+  const [adjReason, setAdjReason] = useState<string>("המרת חופשה לכסף");
+  const [adjDirty, setAdjDirty] = useState(false);
+
+  const handleAddVacationAdjustment = () => {
+    const parsedVal = parseFloat(adjValue);
+    if (!adjMonth || !/^\d{4}-\d{2}$/.test(adjMonth) || isNaN(parsedVal)) {
+      return;
+    }
+    const factor = vacationHoursPerDay > 0 ? vacationHoursPerDay : 9.0;
+    const balanceDays =
+      adjUnit === "hours"
+        ? Math.round((parsedVal / factor) * 100) / 100
+        : Math.round(parsedVal * 100) / 100;
+
+    const newItem: VacationAdjustment = {
+      id: `${adjMonth}-${Date.now()}`,
+      effectiveMonth: adjMonth,
+      unit: adjUnit,
+      inputValue: parsedVal,
+      hoursPerDay: factor,
+      balanceDays,
+      reason: adjReason.trim() || "עדכון יתרה",
+    };
+
+    setVacationAdjustments((prev) => {
+      const filtered = prev.filter((item) => item.effectiveMonth !== adjMonth);
+      return [newItem, ...filtered].sort((a, b) =>
+        b.effectiveMonth.localeCompare(a.effectiveMonth)
+      );
+    });
+    setAdjValue("");
+    setAdjDirty(true);
+  };
+
+  const handleDeleteVacationAdjustment = (id: string) => {
+    setVacationAdjustments((prev) => prev.filter((item) => item.id !== id));
+    setAdjDirty(true);
+  };
 
   const handleVacationModeChange = (mode: VacationDisplayMode) => {
     setVacationDisplayMode(mode);
@@ -377,6 +424,14 @@ export default function SettingsScreen() {
     if (data) {
       setQuota(String(data.annualVacationQuota));
       setYears(data.years);
+      setVacationAdjustments(
+        Array.isArray(data.vacationAdjustments)
+          ? [...data.vacationAdjustments].sort((a, b) =>
+              b.effectiveMonth.localeCompare(a.effectiveMonth)
+            )
+          : []
+      );
+      setAdjDirty(false);
       if (!data.years[selectedYear]) {
         const ys = Object.keys(data.years).sort();
         if (ys.length) setSelectedYear(ys[ys.length - 1]);
@@ -478,7 +533,11 @@ export default function SettingsScreen() {
     setSaving(true);
     setMessage(null);
     try {
-      const body = { annualVacationQuota: parseFloat(quota) || 0, years };
+      const body = {
+        annualVacationQuota: parseFloat(quota) || 0,
+        years,
+        vacationAdjustments,
+      };
       const res = await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -488,6 +547,7 @@ export default function SettingsScreen() {
       if (!res.ok) throw new Error(json?.error ?? "שגיאה בשמירה");
       await mutate("/api/settings");
       await mutate((key) => typeof key === "string" && key.startsWith("/api/reports"));
+      setAdjDirty(false);
       setMessage("ההגדרות נשמרו בהצלחה");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "שגיאה בשמירת ההגדרות");
@@ -1285,6 +1345,171 @@ export default function SettingsScreen() {
               ))}
             </div>
           </div>
+        </div>
+
+        {/* Opening Balance / Cash-Out Checkpoints */}
+        <div className="mt-5 border-t border-slate-100 pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">
+                יתרת פתיחה / עדכון יתרה (התחלה באמצע שנה או המרת חופשה לכסף)
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                הזן את יתרת החופשה המדויקת נכון ל-1 לחודש — בשעות או בימים. המערכת מתרגמת לימים וממשיכה לצבור מכאן אוטומטית.
+              </p>
+            </div>
+            {adjDirty && (
+              <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                יש שינויים שלא נשמרו — לחץ &quot;שמור הגדרות&quot;
+              </span>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-500">
+                  נכון לתחילת חודש
+                </label>
+                <input
+                  type="month"
+                  value={adjMonth}
+                  onChange={(e) => setAdjMonth(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-500">
+                  יחידת הזנה
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAdjUnit("hours")}
+                    className={`rounded-xl border px-2 py-2 text-xs font-semibold transition cursor-pointer ${
+                      adjUnit === "hours"
+                        ? "bg-brand-600 text-white border-brand-600"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    שעות
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjUnit("days")}
+                    className={`rounded-xl border px-2 py-2 text-xs font-semibold transition cursor-pointer ${
+                      adjUnit === "days"
+                        ? "bg-brand-600 text-white border-brand-600"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    ימים
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-500">
+                  יתרה ({adjUnit === "hours" ? "בשעות" : "בימים"})
+                </label>
+                <input
+                  type="number"
+                  step={0.5}
+                  placeholder={adjUnit === "hours" ? "למשל: 90" : "למשל: 10"}
+                  value={adjValue}
+                  onChange={(e) => setAdjValue(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-500">
+                  סיבת עדכון
+                </label>
+                <input
+                  type="text"
+                  value={adjReason}
+                  onChange={(e) => setAdjReason(e.target.value)}
+                  placeholder="יתרת פתיחה / המרה לכסף"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAdjReason("יתרת פתיחה")}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  יתרת פתיחה (אמצע שנה)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdjReason("המרת חופשה לכסף")}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  המרת חופשה לכסף
+                </button>
+                {adjValue !== "" && !isNaN(parseFloat(adjValue)) && (
+                  <span className="font-semibold text-brand-700">
+                    {adjUnit === "hours"
+                      ? `= ${(parseFloat(adjValue) / (vacationHoursPerDay || 9)).toFixed(2)} ימים (לפי ${vacationHoursPerDay.toFixed(1)} ש׳/יום)`
+                      : `= ${(parseFloat(adjValue) * (vacationHoursPerDay || 9)).toFixed(1)} שעות (לפי ${vacationHoursPerDay.toFixed(1)} ש׳/יום)`}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleAddVacationAdjustment}
+                disabled={!adjValue || isNaN(parseFloat(adjValue))}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 cursor-pointer"
+              >
+                <PlusIcon className="h-3.5 w-3.5" />
+                <span>הוסף / עדכן נקודת פתיחה</span>
+              </button>
+            </div>
+          </div>
+
+          {vacationAdjustments.length > 0 && (
+            <div className="space-y-2">
+              {vacationAdjustments.map((adj) => {
+                const [yy, mm] = adj.effectiveMonth.split("-");
+                return (
+                  <div
+                    key={adj.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700 tabular-nums">
+                        01/{mm}/{yy}
+                      </span>
+                      <span className="font-semibold text-slate-800 tabular-nums">
+                        {adj.unit === "hours"
+                          ? `${adj.inputValue.toFixed(1)} שעות → ${adj.balanceDays.toFixed(2)} ימים`
+                          : `${adj.inputValue.toFixed(2)} ימים (${(adj.inputValue * adj.hoursPerDay).toFixed(1)} ש׳)`}
+                      </span>
+                      <span className="text-slate-400">
+                        (מקדם {adj.hoursPerDay.toFixed(1)} ש׳/יום)
+                      </span>
+                      {adj.reason && (
+                        <span className="rounded-md bg-amber-50 border border-amber-100 px-2 py-0.5 font-medium text-amber-700">
+                          {adj.reason}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVacationAdjustment(adj.id)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                      title="מחק עדכון"
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

@@ -65,6 +65,7 @@ export interface MonthSummary {
   reserveDaysThisMonth: number;
   vacationBalance: number; // יתרת חופשה לניצול
   annualVacationQuota?: number; // מכסת חופשה שנתית (בימים)
+  activeVacationAdjustment?: VacationAdjustment | null; // עדכון יתרה פעיל (פתיחה / המרה לכסף)
   standardWorkDays: number; // תקן ימי עבודה לחודש (מהגדרות)
   estimatedVacationBalanceYearEnd?: number; // הערכה לאחר חופשות עתידיות
   activeEmploymentTerm?: EmploymentTerm; // תנאי העסקה שבתוקף בחודש זה
@@ -200,10 +201,21 @@ export interface ReportInput {
   orderType?: string;
 }
 
+export interface VacationAdjustment {
+  id: string;
+  effectiveMonth: string; // "YYYY-MM" — נכון לתחילת החודש
+  unit: "days" | "hours";
+  inputValue: number; // הערך כפי שהוזן (ימים או שעות)
+  hoursPerDay: number; // מקדם המרה (למשל 9.0 שעות ליום)
+  balanceDays: number; // היתרה המנורמלת בימים נכון לתחילת החודש
+  reason?: string; // למשל: "יתרת פתיחה" / "המרת חופשה לכסף"
+}
+
 export interface StandardSettings {
   annualVacationQuota: number; // ימים בשנה
   /** key = year, value = 12 monthly standard work-day counts (Jan..Dec) */
   years: Record<string, number[]>;
+  vacationAdjustments?: VacationAdjustment[];
 }
 
 export const CLASSIFICATIONS = [

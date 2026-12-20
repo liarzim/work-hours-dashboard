@@ -7,6 +7,7 @@ import type {
   ReserveBucket,
   ReserveSummary,
   StandardSettings,
+  VacationAdjustment,
   MissingReportItem,
   MissingReportsResponse,
   MissingReportType,
@@ -279,9 +280,44 @@ export async function getMonthData(
   // Monthly accrual rate (e.g. 1.75 days per month)
   const monthlyAccrualRate = annualVacationQuota / 12;
 
-  // Total months elapsed since starting of data to the currently viewed month inclusive
-  const elapsedMonths = (year - firstYear) * 12 + (month - firstMonth) + 1;
-  const totalAccumulatedQuotaForThisMonth = elapsedMonths * monthlyAccrualRate;
+  // Read vacation balance checkpoints (opening balance / cash-out resets) from auth user_metadata
+  const rawAdjustments = Array.isArray(user.user_metadata?.vacation_adjustments)
+    ? (user.user_metadata.vacation_adjustments as VacationAdjustment[])
+    : [];
+  const sortedAdjustments = [...rawAdjustments]
+    .filter((a) => a && typeof a.effectiveMonth === "string" && /^\d{4}-\d{2}$/.test(a.effectiveMonth))
+    .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+
+  const viewedMonthIso = `${year}-${String(month).padStart(2, "0")}`;
+  let activeAdj: VacationAdjustment | null = null;
+  for (const adj of sortedAdjustments) {
+    if (adj.effectiveMonth <= viewedMonthIso) {
+      activeAdj = adj;
+    }
+  }
+
+  let effectiveAccumulatedQuota = 0;
+  let adjStartDate = "";
+  let adjUsedBeforeYear = 0;
+
+  if (activeAdj) {
+    const [adjY, adjM] = activeAdj.effectiveMonth.split("-").map(Number);
+    const monthsAfterAdj = (year - adjY) * 12 + (month - adjM);
+    effectiveAccumulatedQuota = activeAdj.balanceDays + monthsAfterAdj * monthlyAccrualRate;
+    adjStartDate = `${activeAdj.effectiveMonth}-01`;
+    if (adjY < year) {
+      for (const r of priorVacations) {
+        const d = (r.date || "").slice(0, 10);
+        if (d >= adjStartDate) {
+          adjUsedBeforeYear += Number(r.vacation_days || 0);
+        }
+      }
+    }
+  } else {
+    // Total months elapsed since starting of data to the currently viewed month inclusive
+    const elapsedMonths = (year - firstYear) * 12 + (month - firstMonth) + 1;
+    effectiveAccumulatedQuota = elapsedMonths * monthlyAccrualRate;
+  }
 
   // Process standards to find standardDays
   const years: Record<string, number[]> = {};
@@ -315,14 +351,21 @@ export async function getMonthData(
 
   // Calculate YTD running sum for every single day in the month (DST-immune calendar loop)
   let runningSum = 0;
+  let adjRunningSum = 0;
   const ytdUsedMap = new Map<string, number>();
+  const adjUsedMap = new Map<string, number>();
 
   for (let m = 1; m <= month; m++) {
     const maxD = m === month ? lastDay : daysInMonth(year, m);
     for (let d = 1; d <= maxD; d++) {
       const iso = `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      runningSum += vacationDaysMap.get(iso) ?? 0;
+      const vDays = vacationDaysMap.get(iso) ?? 0;
+      runningSum += vDays;
       ytdUsedMap.set(iso, runningSum);
+      if (activeAdj && iso >= adjStartDate) {
+        adjRunningSum += vDays;
+      }
+      adjUsedMap.set(iso, adjRunningSum);
     }
   }
 
@@ -345,9 +388,10 @@ export async function getMonthData(
     const iso = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     let dbRow = reportsMap.get(iso);
     const ytdUsed = ytdUsedMap.get(iso) ?? 0;
+    const adjUsed = adjUsedMap.get(iso) ?? 0;
 
-    // Total used since starting of data up to this day
-    const totalUsedSinceStart = usedBeforeSelectedYear + ytdUsed;
+    // Total used since starting of data (or since active adjustment checkpoint) up to this day
+    const totalUsedForCalc = activeAdj ? adjUsedBeforeYear + adjUsed : usedBeforeSelectedYear + ytdUsed;
     const activeTermForDay = findActiveTermForDate(terms, iso);
 
     const dow = getDayOfWeekFromIso(iso);
@@ -364,7 +408,7 @@ export async function getMonthData(
           notes: dbRow.notes ?? null,
         });
       }
-      records.push(deriveDayRecord(dbRow, totalAccumulatedQuotaForThisMonth, totalUsedSinceStart, month, activeTermForDay));
+      records.push(deriveDayRecord(dbRow, effectiveAccumulatedQuota, totalUsedForCalc, month, activeTermForDay));
     } else {
       let autoClassification = "";
       let autoNotes: string | null = null;
@@ -389,7 +433,7 @@ export async function getMonthData(
         unique_notes: null,
         order_type: null,
       };
-      records.push(deriveDayRecord(defaultRaw, totalAccumulatedQuotaForThisMonth, totalUsedSinceStart, month, activeTermForDay));
+      records.push(deriveDayRecord(defaultRaw, effectiveAccumulatedQuota, totalUsedForCalc, month, activeTermForDay));
     }
   }
 
@@ -408,12 +452,38 @@ export async function getMonthData(
   const activeMonthTerm = findActiveTermForMonth(terms, year, month);
   const summary = computeMonthSummary(year, month, records, standardDays, [5, 6], activeMonthTerm);
   summary.annualVacationQuota = annualVacationQuota;
+  summary.activeVacationAdjustment = activeAdj;
 
-  // Year-end estimate calculation
-  const elapsedMonthsYearEnd = (year - firstYear) * 12 + (12 - firstMonth) + 1;
-  const totalAccumulatedQuotaYearEnd = elapsedMonthsYearEnd * monthlyAccrualRate;
-  const totalUsedYearEnd = usedBeforeSelectedYear + totalVacationUsedAllYear;
-  summary.estimatedVacationBalanceYearEnd = Math.round((totalAccumulatedQuotaYearEnd - totalUsedYearEnd) * 10) / 10;
+  // Year-end estimate calculation (honors latest adjustment up to Dec of the viewed year)
+  const yearEndMonthIso = `${year}-12`;
+  let yearEndAdj: VacationAdjustment | null = null;
+  for (const adj of sortedAdjustments) {
+    if (adj.effectiveMonth <= yearEndMonthIso) {
+      yearEndAdj = adj;
+    }
+  }
+  if (yearEndAdj) {
+    const [yAdjY, yAdjM] = yearEndAdj.effectiveMonth.split("-").map(Number);
+    const monthsAfterAdjYearEnd = (year - yAdjY) * 12 + (12 - yAdjM);
+    const yAdjStart = `${yearEndAdj.effectiveMonth}-01`;
+    let usedFromAdjToYearEnd = 0;
+    if (yAdjY < year) {
+      for (const r of priorVacations) {
+        const d = (r.date || "").slice(0, 10);
+        if (d >= yAdjStart) usedFromAdjToYearEnd += Number(r.vacation_days || 0);
+      }
+    }
+    vacationDaysMap.forEach((vDays, iso) => {
+      if (iso >= yAdjStart) usedFromAdjToYearEnd += vDays;
+    });
+    const yearEndQuota = yearEndAdj.balanceDays + monthsAfterAdjYearEnd * monthlyAccrualRate;
+    summary.estimatedVacationBalanceYearEnd = Math.round((yearEndQuota - usedFromAdjToYearEnd) * 10) / 10;
+  } else {
+    const elapsedMonthsYearEnd = (year - firstYear) * 12 + (12 - firstMonth) + 1;
+    const totalAccumulatedQuotaYearEnd = elapsedMonthsYearEnd * monthlyAccrualRate;
+    const totalUsedYearEnd = usedBeforeSelectedYear + totalVacationUsedAllYear;
+    summary.estimatedVacationBalanceYearEnd = Math.round((totalAccumulatedQuotaYearEnd - totalUsedYearEnd) * 10) / 10;
+  }
 
   const count = countRes.count ?? countRes.data?.length ?? 0;
   const firstDate = firstReportRes.data?.[0]?.date ?? "";
@@ -919,9 +989,17 @@ export async function getSettings(): Promise<StandardSettings> {
     }
   }
 
+  const rawAdjustments = Array.isArray(user.user_metadata?.vacation_adjustments)
+    ? (user.user_metadata.vacation_adjustments as VacationAdjustment[])
+    : [];
+  const vacationAdjustments = [...rawAdjustments].sort((a, b) =>
+    (b.effectiveMonth || "").localeCompare(a.effectiveMonth || "")
+  );
+
   return {
     annualVacationQuota: profile?.annual_vacation_quota ?? 22.0,
     years,
+    vacationAdjustments,
   };
 }
 
@@ -943,6 +1021,19 @@ export async function saveSettings(s: StandardSettings): Promise<void> {
     .eq("id", userId);
 
   if (profileError) throw new Error("שגיאה בעדכון מכסת חופשה");
+
+  // 1b. Save vacation balance checkpoints in auth user_metadata (no DB migration required)
+  if (s.vacationAdjustments !== undefined) {
+    const cleaned = [...s.vacationAdjustments].sort((a, b) =>
+      a.effectiveMonth.localeCompare(b.effectiveMonth)
+    );
+    const { error: metaError } = await supabase.auth.updateUser({
+      data: { vacation_adjustments: cleaned },
+    });
+    if (metaError) {
+      throw new Error(metaError.message || "שגיאה בשמירת עדכוני יתרת חופשה");
+    }
+  }
 
   // 2. Upsert workday standards for each year
   for (const [yearStr, months] of Object.entries(s.years)) {

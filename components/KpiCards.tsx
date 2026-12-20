@@ -272,6 +272,14 @@ export default function KpiCards({
                 )}
               </p>
             )}
+            {summary.activeVacationAdjustment && (
+              <p
+                className="text-[10px] font-medium text-brand-700 bg-brand-50 rounded-md px-1.5 py-0.5 inline-block"
+                title={`מקור: ${summary.activeVacationAdjustment.reason || "עדכון יתרה"} (${summary.activeVacationAdjustment.inputValue} ${summary.activeVacationAdjustment.unit === "hours" ? "שעות" : "ימים"})`}
+              >
+                יתרה מעודכנת מ-{summary.activeVacationAdjustment.effectiveMonth.split("-").reverse().join("/")}
+              </p>
+            )}
             <div className="pt-1.5 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"

@@ -46,6 +46,29 @@ export async function POST(req: NextRequest) {
       );
     }
   }
+  if (body.vacationAdjustments !== undefined) {
+    if (!Array.isArray(body.vacationAdjustments)) {
+      return NextResponse.json({ error: "נתוני עדכוני חופשה לא תקינים" }, { status: 400 });
+    }
+    for (const adj of body.vacationAdjustments) {
+      if (
+        !adj ||
+        typeof adj.effectiveMonth !== "string" ||
+        !/^\d{4}-\d{2}$/.test(adj.effectiveMonth) ||
+        (adj.unit !== "days" && adj.unit !== "hours") ||
+        typeof adj.inputValue !== "number" ||
+        !Number.isFinite(adj.inputValue) ||
+        typeof adj.hoursPerDay !== "number" ||
+        !Number.isFinite(adj.hoursPerDay) ||
+        adj.hoursPerDay <= 0 ||
+        adj.hoursPerDay > 24 ||
+        typeof adj.balanceDays !== "number" ||
+        !Number.isFinite(adj.balanceDays)
+      ) {
+        return NextResponse.json({ error: "עדכון יתרת חופשה לא תקין" }, { status: 400 });
+      }
+    }
+  }
   try {
     await saveSettings(body);
     return NextResponse.json({ ok: true });
