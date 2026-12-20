@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useEffect, useRef } from "react";
 import { DayRecord, HEBREW_MONTHS, MonthData } from "@/lib/types";
-import { PencilIcon } from "./Icons";
+import { PencilIcon, TrashIcon } from "./Icons";
 import { getHolidays, getNonWorkingDays, HolidaySetting } from "@/lib/settingsStore";
 import { getDayOfWeekFromIso } from "@/lib/date";
 
@@ -13,6 +13,7 @@ interface Props {
   onYear: (y: number) => void;
   onMonth: (m: number) => void;
   onEdit: (rec: DayRecord) => void;
+  onDeleteHours?: (rec: DayRecord) => Promise<void>;
   onBulkUpdate: (dates: string[]) => void;
 }
 
@@ -36,11 +37,12 @@ function classChip(c: string) {
   return CLASS_STYLES[normC] ?? "bg-slate-100 text-slate-600";
 }
 
-export default function ReportsScreen({ data, year, month, onYear, onMonth, onEdit, onBulkUpdate }: Props) {
+export default function ReportsScreen({ data, year, month, onYear, onMonth, onEdit, onDeleteHours, onBulkUpdate }: Props) {
   const [classFilter, setClassFilter] = useState("הכל");
   const [showMissingOnly, setShowMissingOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [deletingDate, setDeletingDate] = useState<string | null>(null);
 
   // Holidays & Non-working days settings
   const [holidays, setHolidays] = useState<HolidaySetting[]>([]);
@@ -647,17 +649,42 @@ export default function ReportsScreen({ data, year, month, onYear, onMonth, onEd
                       })()}
                     </td>
                     <td className="px-4 py-2.5 text-center">
-                      <button
-                        onClick={() => onEdit(r)}
-                        aria-label={`עריכת ${r.dateDisplay}`}
-                        className={`rounded-lg p-2 transition ${
-                          isMissing
-                            ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                            : "text-slate-400 hover:bg-brand-50 hover:text-brand-600"
-                        }`}
-                      >
-                        <PencilIcon />
-                      </button>
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <button
+                          onClick={() => onEdit(r)}
+                          aria-label={`עריכת ${r.dateDisplay}`}
+                          title="עריכת דיווח"
+                          className={`rounded-lg p-2 transition ${
+                            isMissing
+                              ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                              : "text-slate-400 hover:bg-brand-50 hover:text-brand-600"
+                          }`}
+                        >
+                          <PencilIcon />
+                        </button>
+                        {onDeleteHours && Boolean(r.entry || r.exit || (r.shifts && r.shifts.length > 0)) && (
+                          <button
+                            type="button"
+                            disabled={deletingDate === r.date}
+                            onClick={async () => {
+                              if (!confirm(`למחוק את השעות שהוזנו ליום ${r.dateDisplay}?`)) return;
+                              setDeletingDate(r.date);
+                              try {
+                                await onDeleteHours(r);
+                              } catch (e) {
+                                alert(e instanceof Error ? e.message : "שגיאה במחיקת השעות");
+                              } finally {
+                                setDeletingDate(null);
+                              }
+                            }}
+                            aria-label={`מחיקת שעות ${r.dateDisplay}`}
+                            title="מחיקת שעות"
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 cursor-pointer"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

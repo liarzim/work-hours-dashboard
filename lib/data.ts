@@ -827,6 +827,62 @@ export async function saveReport(input: ReportInput): Promise<DayRecord | null> 
   return monthData.records.find((r) => r.date === input.date) || null;
 }
 
+/** Clear reported work hours (entry, exit, shifts) for a single date while preserving absences/notes. */
+export async function deleteReportHours(date: string): Promise<DayRecord | null> {
+  const mode = currentMode();
+  if (mode === "mock") {
+    return mock.mockWriteReport({
+      date,
+      entry: "",
+      exit: "",
+      shifts: [],
+      classification: "",
+      vacationDays: 0,
+      sickDays: 0,
+      reserveDays: 0,
+    });
+  }
+
+  const user = await getAuthenticatedUser();
+  const userId = user.id;
+  const supabase = createSupabaseServerClient();
+
+  const { data: existing, error: fetchError } = await supabase
+    .from("reports")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("date", date)
+    .maybeSingle();
+
+  if (fetchError) throw new Error(fetchError.message || "שגיאה בטעינת הדיווח למחיקה");
+
+  if (existing) {
+    const hasAbsence =
+      Number(existing.vacation_days || 0) > 0 ||
+      Number(existing.sick_days || 0) > 0 ||
+      Number(existing.reserve_days || 0) > 0;
+    const rawClass = String(existing.classification || "").trim();
+    const nextClass = rawClass === "עבודה" && !hasAbsence ? "" : rawClass;
+
+    const { error: updateError } = await supabase
+      .from("reports")
+      .update({
+        entry: null,
+        exit: null,
+        shifts: [],
+        classification: nextClass,
+      })
+      .eq("user_id", userId)
+      .eq("date", date);
+
+    if (updateError) throw new Error(updateError.message || "שגיאה במחיקת השעות");
+  }
+
+  const [y, m] = date.split("-").map(Number);
+  const monthData = await getMonthData(y, m);
+  return monthData.records.find((r) => r.date === date) || null;
+}
+
 export async function saveReportsBatch(
   dates: string[],
   updates: Partial<ReportInput>,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMonthData, saveReport } from "@/lib/data";
+import { getMonthData, saveReport, deleteReportHours } from "@/lib/data";
 import { CLASSIFICATIONS, ReportInput } from "@/lib/types";
 
 /** Values that may legally be written to the classification column. */
@@ -101,6 +101,24 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "שגיאה בשמירת הדיווח" },
+      { status: 500 }
+    );
+  }
+}
+
+/** DELETE /api/reports?date=YYYY-MM-DD — clear entered work hours for a single date. */
+export async function DELETE(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const date = searchParams.get("date") ?? "";
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return NextResponse.json({ error: "תאריך חסר או לא תקין" }, { status: 400 });
+  }
+  try {
+    const record = await deleteReportHours(date);
+    return NextResponse.json({ record });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "שגיאה במחיקת השעות" },
       { status: 500 }
     );
   }

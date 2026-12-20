@@ -344,6 +344,21 @@ export default function Home() {
     setBulkModalOpen(true);
   }, []);
 
+  const handleDeleteHours = useCallback(
+    async (rec: DayRecord) => {
+      const res = await fetch(`/api/reports?date=${encodeURIComponent(rec.date)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error ?? "שגיאה במחיקת השעות");
+      await mutate(monthKey(year, month));
+      await mutate("/api/reports/missing");
+      await mutate("/api/overtime");
+      await mutate("/api/reserve");
+    },
+    [year, month, mutate]
+  );
+
   return (
     <div className="min-h-screen">
       <Header
@@ -394,6 +409,7 @@ export default function Home() {
             onYear={setYear}
             onMonth={setMonth}
             onEdit={openEdit}
+            onDeleteHours={handleDeleteHours}
             onBulkUpdate={openBulkUpdate}
           />
         )}
