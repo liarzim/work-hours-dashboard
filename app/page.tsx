@@ -11,6 +11,7 @@ import GuideScreen from "@/components/GuideScreen";
 import ReportModal from "@/components/ReportModal";
 import BulkUpdateModal from "@/components/BulkUpdateModal";
 import MissingReportsModal from "@/components/MissingReportsModal";
+import ImportModal from "@/components/ImportModal";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import { monthKey, useMonthData } from "@/lib/client";
 import { DayRecord, MonthData, ReportInput, MissingReportItem } from "@/lib/types";
@@ -26,6 +27,7 @@ export default function Home() {
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [bulkDates, setBulkDates] = useState<string[]>([]);
   const [missingModalOpen, setMissingModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -376,6 +378,7 @@ export default function Home() {
         onPrevMonth={() => shiftMonth(-1)}
         onNextMonth={() => shiftMonth(1)}
         onNewReport={openNewReport}
+        onImport={() => setImportModalOpen(true)}
         onSync={refreshData}
         syncing={syncing}
         isAdmin={isAdmin}
@@ -417,6 +420,10 @@ export default function Home() {
         {tab === "settings" && <SettingsScreen />}
         {tab === "admin" && isAdmin && <AdminScreen />}
       </main>
+
+      {importModalOpen && (
+        <ImportModal onClose={() => setImportModalOpen(false)} />
+      )}
 
       {missingModalOpen && (
         <MissingReportsModal

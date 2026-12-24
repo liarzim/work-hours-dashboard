@@ -15,6 +15,7 @@ import {
   LogOutIcon,
   BookOpenIcon,
   SettingsIcon,
+  UploadIcon,
 } from "./Icons";
 
 export type TabId = "board" | "reports" | "guide" | "settings" | "admin";
@@ -27,6 +28,7 @@ interface Props {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onNewReport: () => void;
+  onImport?: () => void;
   onSync: () => void;
   syncing: boolean;
   onSelectMonth: (year: number, month: number) => void;
@@ -41,6 +43,7 @@ export default function Header({
   onPrevMonth,
   onNextMonth,
   onNewReport,
+  onImport,
   onSync,
   syncing,
   onSelectMonth,
@@ -135,6 +138,19 @@ export default function Header({
           >
             <LogOutIcon className="h-4 w-4" />
           </button>
+
+          {onImport && (
+            <button
+              type="button"
+              onClick={onImport}
+              title="טעינת שעות מקובץ (Excel / CSV)"
+              aria-label="ייבוא מקובץ"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 whitespace-nowrap cursor-pointer"
+            >
+              <UploadIcon className="h-4 w-4 text-brand-600" />
+              <span className="hidden sm:inline">ייבוא מקובץ</span>
+            </button>
+          )}
 
           <button
             onClick={onNewReport}
